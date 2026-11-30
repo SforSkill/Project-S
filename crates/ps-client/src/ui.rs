@@ -466,6 +466,7 @@ pub fn menu(
     mut hud: ResMut<Hud>,
     mut exit: MessageWriter<AppExit>,
     logo: Option<Res<theme::Logo>>,
+    mut infos: ResMut<crate::dressing::MapInfos>,
     mut cap: Capture,
 ) -> Result {
     // A capture only lives while a settings screen is shown.
@@ -567,6 +568,8 @@ pub fn menu(
                                 ui.end_row();
                             });
                         ui.add_space(8.0);
+                        map_card(ui, &mut infos, &menu.game.map);
+                        ui.add_space(8.0);
                         if theme::primary_button(ui, "Lancer la partie").clicked() {
                             let g = menu.game.clone();
                             net.host(&g, &settings, data.0.clone(), now);
@@ -609,6 +612,16 @@ pub fn menu(
                                 .small()
                                 .weak(),
                         );
+                        // The map of a dedicated server is chosen on the server side
+                        // (`--map NOM` or the `map NOM` command of projet-s-server): the cards help to pick it.
+                        ui.add_space(8.0);
+                        egui::CollapsingHeader::new("Cartes du jeu").show(ui, |ui| {
+                            let keys: Vec<String> = infos.maps.keys().cloned().collect();
+                            for k in keys {
+                                map_card(ui, &mut infos, &k);
+                                ui.add_space(6.0);
+                            }
+                        });
                     }
                     MenuTab::Settings => {
                         theme::section_title(ui, "Paramètres");
@@ -753,6 +766,63 @@ pub fn menu(
         }
     }
     Ok(())
+}
+
+/// Card of the selected map: thumbnail (neutral placeholder when absent),
+/// name, description, modes, players and bots.
+fn map_card(ui: &mut egui::Ui, infos: &mut crate::dressing::MapInfos, key: &str) {
+    let Some(info) = infos.maps.get(key).cloned() else {
+        return;
+    };
+    let thumb = infos.thumbnail(&ui.ctx().clone(), key);
+    ui.horizontal(|ui| {
+        let size = egui::vec2(192.0, 108.0);
+        match thumb {
+            Some(t) => {
+                ui.add(egui::Image::new(&t).fit_to_exact_size(size));
+            }
+            None => {
+                let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, 4.0, egui::Color32::from_gray(38));
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    "Pas de miniature",
+                    egui::FontId::proportional(13.0),
+                    egui::Color32::from_gray(130),
+                );
+            }
+        }
+        ui.vertical(|ui| {
+            ui.label(RichText::new(&info.name).strong().size(18.0));
+            if !info.meta.description.is_empty() {
+                ui.label(&info.meta.description);
+            }
+            ui.label(
+                RichText::new(format!(
+                    "Modes : {}",
+                    if info.modes.is_empty() {
+                        "?".to_string()
+                    } else {
+                        info.modes.join(", ")
+                    }
+                ))
+                .small(),
+            );
+            if !info.meta.players.is_empty() {
+                ui.label(RichText::new(format!("Joueurs : {}", info.meta.players)).small());
+            }
+            ui.label(
+                RichText::new(if info.meta.bots {
+                    "Bots : pris en charge"
+                } else {
+                    "Bots : non"
+                })
+                .small(),
+            );
+        });
+    });
 }
 
 /// In-game HUD.

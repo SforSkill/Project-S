@@ -248,6 +248,20 @@ pub fn builtin() -> Vec<Command> {
             },
         ),
         action(
+            "maps",
+            &[],
+            "liste les cartes : nom, modes, joueurs, bots, description",
+            Client,
+            vec![],
+            |c, _| {
+                Ok(if c.info.maps.is_empty() {
+                    "aucune carte".to_string()
+                } else {
+                    c.info.maps.join("\n")
+                })
+            },
+        ),
+        action(
             "version",
             &[],
             "version du client",

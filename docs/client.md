@@ -11,6 +11,7 @@ Binaire `Project-S` (Bevy 0.20 + egui). Il ne contient aucune règle de jeu : il
 | `--check` | valide les données (nombre de cartes, empreinte) et quitte |
 | `--connect <adresse>` | ouvre le menu « Rejoindre » sur cette adresse |
 | `--character-demo` | scène de test des personnages « peinture liquide » ([personnages](#personnages)) |
+| `--capture-map <carte> …` | charge une carte sans serveur, photographie des points de vue, quitte ([capture de carte](#capture-de-carte)) |
 | `--autotest …` | partie locale scriptée avec captures et rapport JSON ([autotest](#autotest)) |
 
 ## Ordre d'une image (`main.rs`)
@@ -61,6 +62,10 @@ Project-S.exe --character-demo
 Project-S.exe --character-demo --shots <dossier>   # captures + report.json, puis quitte
 ```
 
+## Capture de carte
+
+`Project-S --capture-map <carte> [--cam x,y,z,yaw,pitch]… [--size 640x360] [--out dossier]` charge la carte (brushes, habillage GLB de `maps/dressing/`, éclairage), place la caméra à chaque `--cam` (unités du jeu, degrés ; vue d'ensemble si aucun) et écrit `<carte>-<n>.png` puis quitte ; sous Xvfb (rendu logiciel) : `xvfb-run -a target/release/Project-S --capture-map aim_redline_ps --size 640x360 --out maps/thumbs`.
+
 ## Autotest
 
 Partie locale (ou distante avec `--connect`) jouée avec des entrées scriptées sur une vraie fenêtre et un vrai GPU : déplacement, rotation, tir, inspecteur de tirs ; captures d'écran puis `autotest-report.json` (images : nombre, FPS moyen, p50, p99, max ; réseau : snapshots, pertes, RTT, gigue, interpolation, tampon de commandes, corrections, événements urgents, erreurs de décodage ; joueurs distants affichés).
@@ -72,3 +77,14 @@ target/release/Project-S --autotest --connect 127.0.0.1:27015 --seconds 25 --out
 ```
 
 La première exécution après un build compile les shaders : ses temps maximaux sont plus élevés. Résultats de référence : [`results/autotest/`](results/autotest/) ; méthode complète de validation : [Project-s-docs `docs/validation.md`](https://github.com/SforSkill/Project-s-docs/blob/main/docs/validation.md).
+
+## Personnages GLB (Quaternius UBC + UAL)
+
+`character/glb.rs` remplace le corps procédural par `assets/characters/ubc_superhero_{male,female}.glb` du contenu (source d'assets `content://`, dossier de `ps_server::find_data_dir`), animé par un `AnimationGraph` partagé (`ual_locomotion.glb`, `ual_combat.glb`). Teinte d'équipe opaque brillante (palette du personnage procédural), yeux sombres, cheveux masqués. Le personnage procédural reste le repli : il n'est caché que pour un joueur dont le corps GLB est chargé ; `--procedural-characters` force le repli. Bras en vue subjective, effets liquides, hitboxes et réseau : inchangés.
+
+- Haut/bas du corps : groupes de masque (`spine_01` et descendants / reste) ; bas = locomotion (idle, marche, accroupi, saut, chute, réception), haut = pose pistolet (visée haut/neutre/bas selon le tangage), couteau, tir, rechargement (durée du jeu), impact tête/torse ; mort sur tout le corps.
+- Cadence = vitesse réelle : vitesse de lecture = vitesse / référence, avec référence 71 u/s (marche) et 42 u/s (accroupi), mesurées par cinématique directe du pied d'appui sur `walk_fwd` / `crouch_walk_fwd` ; plafond 3,6 (250 u/s / 71 = 3,5 : pas de glissement à la vitesse maximale). Recul = lecture inversée ; déplacement latéral = jambes tournées vers la direction de déplacement et buste recontre-tourné.
+- Une animation n'écrit rien dans la simulation : elle ne peut pas ralentir un joueur.
+- Replis (clips absents de la bibliothèque, rien de fabriqué) : fusil et sniper reprennent la pose pistolet, grenade et bombe la pose mains libres, pas de marche 8 directions ni silencieuse, pas de rotation sur place, d'inspection ni de respawn animé.
+- Arme tenue : maillages solides existants attachés à `hand_r` (`WEAPON_GRIP`, réglé sur captures).
+- Capture : `--char x,y,z,yaw,vavant,vdroite,main,equipe[,drapeaux]` (main : empty|pistol|rifle|sniper|knife, équipe : red|blue, drapeaux : c accroupi, a en l'air, d mort, f tir) place des personnages dans `--capture-map`.

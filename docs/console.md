@@ -28,6 +28,7 @@ Ouverte depuis le menu et en jeu avec la touche **Console** (réglable dans Para
 | `disconnect` | | quitte la partie en cours | Client |
 | `connect` | `<hôte[:port]>` | rejoint un serveur (adresse normalisée comme dans le menu) | Client |
 | `retry` (`reconnect`) | | dernier serveur | Client |
+| `maps` | | liste les cartes : nom, modes, joueurs, bots, description, miniature | Client |
 | `version` | | version du client | Client |
 | `status` | | connexion, ping, tick, images/s | Client |
 | `host` | `<commande...>` | commande serveur via `ClientMsg::Host` | ServerAdmin |

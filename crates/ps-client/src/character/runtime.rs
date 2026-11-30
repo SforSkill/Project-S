@@ -114,6 +114,15 @@ pub struct CharacterAssets {
     pub triangles: [usize; 3],
 }
 
+impl CharacterAssets {
+    /// Solid weapon mesh of a hold and its shared material (GLB characters).
+    pub fn weapon(&self, h: Hold) -> Option<(Handle<Mesh>, Handle<StandardMaterial>)> {
+        self.weapons
+            .get(&h)
+            .map(|m| (m.clone(), self.weapon_mat.clone()))
+    }
+}
+
 fn skinned(m: &mesh::MeshData) -> Mesh {
     let out = liquid_mesh(m, true);
     match out.clone().with_generated_skinned_mesh_bounds() {
@@ -204,6 +213,11 @@ pub struct Character {
 }
 
 impl Character {
+    /// Entities of the procedural body and weapon (hidden when a GLB body replaces them).
+    pub fn parts(&self) -> impl Iterator<Item = Entity> + '_ {
+        self.bodies.iter().copied().chain([self.weapon])
+    }
+
     fn needs_private_material(&self) -> bool {
         let dying = !self.was_alive && self.seen_alive && self.anim.death_time() < MELT_END + 0.1;
         dying || self.respawn.is_some() || self.flash > 0.01
@@ -213,7 +227,7 @@ impl Character {
 /// Character entities by player id.
 #[derive(Resource, Default)]
 pub struct Characters {
-    map: HashMap<u8, Entity>,
+    pub(super) map: HashMap<u8, Entity>,
     view: Option<Entity>,
     quality: Option<Quality>,
 }

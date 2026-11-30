@@ -139,7 +139,7 @@ pub fn setup_cameras(
     commands.insert_resource(ClearColor(Color::srgb(0.55, 0.68, 0.85)));
     commands.insert_resource(bevy::light::GlobalAmbientLight {
         color: Color::WHITE,
-        brightness: 350.0,
+        brightness: crate::world::AMBIENT_BRIGHTNESS,
         ..default()
     });
     commands.spawn((
@@ -390,6 +390,10 @@ pub fn sync_map(
     mut materials: ResMut<Assets<StandardMaterial>>,
     data: Res<crate::net::GameDataRes>,
     textures: Res<crate::textures::SurfaceTextures>,
+    content: Res<crate::dressing::ContentDir>,
+    mut dressings: ResMut<crate::dressing::Dressings>,
+    asset_server: Res<AssetServer>,
+    mut ambient: ResMut<bevy::light::GlobalAmbientLight>,
 ) {
     if scene.assets.is_none() {
         scene.assets = Some(make_assets(&mut meshes, &mut materials));
@@ -415,6 +419,13 @@ pub fn sync_map(
     if let Some((name, _)) = wanted {
         let level = net.session.as_ref().and_then(|s| s.client.level.clone());
         if let Some(level) = level {
+            let lighting = crate::dressing::spawn_props(
+                &mut commands,
+                &mut dressings,
+                &content.0,
+                &asset_server,
+                &name,
+            );
             spawn_map(
                 &mut commands,
                 &mut meshes,
@@ -422,6 +433,8 @@ pub fn sync_map(
                 &level.def,
                 &data.0.materials,
                 &textures,
+                lighting.as_ref(),
+                &mut ambient,
             );
             scene.map = Some(name);
         }
