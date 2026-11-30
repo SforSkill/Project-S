@@ -9,9 +9,11 @@
 mod audio;
 mod autotest;
 mod bindings;
+mod capture;
 mod character;
 mod console;
 mod demo;
+mod dressing;
 mod game;
 mod keyboard_layout;
 mod net;
@@ -22,6 +24,7 @@ mod theme;
 mod ui;
 mod world;
 
+use bevy::asset::{AssetApp, io::AssetSourceBuilder};
 use bevy::prelude::*;
 use bevy::window::{MonitorSelection, PresentMode, WindowMode};
 use bevy_egui::{EguiPlugin, EguiPrimaryContextPass};
@@ -81,6 +84,9 @@ fn main() -> AppExit {
         menu.tab = ui::MenuTab::Join;
     }
     let autotest = autotest::AutoTest::from_args(&args);
+    let mapshot = capture::MapShot::from_args(&args);
+    let content_dir = ps_server::find_data_dir(explicit.as_deref()).unwrap_or_default();
+    let map_infos = dressing::MapInfos::load(&content_dir, &data);
     let window = Window {
         title: format!("Projet S {}", env!("CARGO_PKG_VERSION")),
         present_mode: if settings.vsync {
@@ -93,13 +99,21 @@ fn main() -> AppExit {
         } else {
             WindowMode::Windowed
         },
-        resolution: (1600, 900).into(),
+        resolution: mapshot.as_ref().map_or((1600, 900), |m| m.size).into(),
         ..default()
     };
     let mut app = App::new();
     if let Some(at) = autotest {
         app.insert_resource(at);
     }
+    if let Some(m) = mapshot {
+        app.insert_resource(m);
+    }
+    // GLB props of the dressing are read from the content folder (`content://`).
+    app.register_asset_source(
+        dressing::SOURCE,
+        AssetSourceBuilder::platform_default(&content_dir.to_string_lossy(), None),
+    );
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: Some(window),
         ..default()
@@ -107,6 +121,9 @@ fn main() -> AppExit {
     .add_plugins(EguiPlugin::default())
     .add_plugins(character::plugin)
     .insert_resource(net::GameDataRes(data))
+    .insert_resource(dressing::ContentDir(content_dir))
+    .insert_resource(map_infos)
+    .init_resource::<dressing::Dressings>()
     .insert_resource(net::Clock(Instant::now()))
     .insert_resource(settings)
     .insert_resource(menu)
@@ -129,17 +146,25 @@ fn main() -> AppExit {
     .add_systems(PreUpdate, (net::receive, keyboard_layout::update))
     .add_systems(
         Update,
-        (game::input, autotest::run).chain().in_set(Stage::Input),
+        (game::input, autotest::run, capture::run)
+            .chain()
+            .in_set(Stage::Input),
     )
     .add_systems(Update, net::send.in_set(Stage::Send))
     .add_systems(
         Update,
         (
+            dressing::preload_selected,
             game::sync_map,
             game::update_scene,
             game::events,
             game::camera,
+            character::glb::collect_events,
             character::runtime::drive,
+            character::glb::sync_players,
+            character::glb::finish_setup,
+            character::glb::animate,
+            character::glb::repaint,
             character::fx::update_fx,
             game::sync_volume,
             game::autosave_audio,
@@ -151,7 +176,9 @@ fn main() -> AppExit {
     )
     .add_systems(
         EguiPrimaryContextPass,
-        (theme::apply, ui::hud, ui::menu, console::ui::draw).chain(),
+        (theme::apply, ui::hud, ui::menu, console::ui::draw)
+            .chain()
+            .run_if(not(resource_exists::<capture::MapShot>)),
     )
     .add_systems(Last, (limit_frame_rate, shutdown_on_exit))
     .run()

@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy_egui::{EguiContexts, egui};
 use ps_sim_net::proto::ClientMsg;
 
-fn snapshot(net: &Net, hud: &Hud) -> Info {
+fn snapshot(net: &Net, hud: &Hud, maps: Vec<String>) -> Info {
     let s = net.session.as_ref();
     Info {
         connected: s.is_some(),
@@ -22,6 +22,7 @@ fn snapshot(net: &Net, hud: &Hud) -> Info {
             .map(|s| s.client.stats.rtt_ms),
         tick_hz: s.filter(|s| s.client.in_game()).map(|s| s.client.rate()),
         fps: hud.fps,
+        maps,
     }
 }
 
@@ -48,8 +49,12 @@ pub fn draw(
     mouse: Res<ButtonInput<MouseButton>>,
     rebind: Res<Rebind>,
     mut exit: MessageWriter<AppExit>,
+    infos: Res<crate::dressing::MapInfos>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?.clone();
+    if con.maps.is_empty() {
+        con.maps = infos.summary();
+    }
     let toggle = bindings::just_pressed(&settings.keys.console, &keys, &mouse);
     let escape = keys.just_pressed(KeyCode::Escape) && rebind.0.is_none();
     let mut just_opened = false;
@@ -203,7 +208,7 @@ fn run_line(
     }
     con.history.push(line);
     con.push(LineKind::Input, line);
-    let info = snapshot(net, hud);
+    let info = snapshot(net, hud, con.maps.clone());
     let (out, actions, dirty) = {
         let mut ctx = Ctx::new(&con.registry, settings, &info, config_dir().join("cfg"));
         con.registry.execute(&mut ctx, line);

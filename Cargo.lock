@@ -4546,6 +4546,7 @@ dependencies = [
  "ps-sim-net",
  "ps-transport",
  "ps-weapons",
+ "ron",
  "serde",
  "serde_json",
  "toml",

@@ -6,6 +6,7 @@
 //! (driven by the networked pose only) and every effect is computed on the
 //! client from the state it already receives. See `docs/client.md`.
 
+pub mod glb;
 #[cfg(test)]
 mod hitbox_fit;
 pub mod runtime;
@@ -38,6 +39,7 @@ pub fn hold_for(kind: Option<WeaponKind>) -> Hold {
 pub fn plugin(app: &mut bevy::prelude::App) {
     use bevy::prelude::*;
     ps_engine_character::plugin(app);
+    glb::plugin(app);
     app.init_resource::<CharacterFeed>()
         .init_resource::<runtime::Characters>()
         .add_systems(Startup, runtime::setup_assets);

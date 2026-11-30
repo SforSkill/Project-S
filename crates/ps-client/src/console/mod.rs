@@ -206,6 +206,8 @@ pub struct Info {
     pub ping_ms: Option<f32>,
     pub tick_hz: Option<f64>,
     pub fps: f32,
+    /// Map cards, one text line each (`dressing::MapInfos::summary`).
+    pub maps: Vec<String>,
 }
 
 /// Maximum nesting of `exec`, lines read per file and commands per top-level call.
@@ -648,6 +650,8 @@ pub struct Console {
     pub input: String,
     pub output: Vec<Line>,
     pub history: History,
+    /// Map cards for the `maps` command (filled by the UI layer).
+    pub maps: Vec<String>,
 }
 
 impl Console {
@@ -672,6 +676,7 @@ impl Default for Console {
             input: String::new(),
             output: Vec::new(),
             history: History::default(),
+            maps: Vec::new(),
         };
         c.push(
             LineKind::Info,

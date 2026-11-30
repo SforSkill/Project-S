@@ -27,6 +27,7 @@ ps-netclient.workspace = true
 ps-engine-character.workspace = true
 serde.workspace = true
 toml.workspace = true
+ron = "0.12"
 serde_json.workspace = true
 tracing.workspace = true
 bevy = { version = "0.20.1", default-features = false, features = [
@@ -37,6 +38,8 @@ bevy = { version = "0.20.1", default-features = false, features = [
     "x11",
     "wayland",
     "3d_bevy_render",
+    "bevy_gltf",
+    "bevy_animation",
     "bevy_audio",
     "wav",
     "png",

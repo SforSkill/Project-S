@@ -20,6 +20,8 @@ Ce dépôt ne contient que le client. La simulation, le contenu, le serveur, le 
 | Entrées sub-tick | `ps-netclient/src/input.rs` | idem | idem |
 | Serveur local embarqué | `ps-client/src/net.rs` (`ps_server::spawn_local`) | `docs/client.md` | `--autotest` |
 | Rendu, caméra, effets, viewmodel | `ps-client/src/game.rs`, `world.rs` | `docs/client.md` | `--autotest` |
+| Habillage GLB des cartes, éclairage, fiches de cartes (menu, commande `maps`) | `ps-client/src/dressing.rs`, `world.rs` | `docs/client.md` | tests de `dressing.rs` |
+| Capture de carte (`--capture-map`) | `ps-client/src/capture.rs` | `docs/client.md` | `xvfb-run … --capture-map` |
 | Menus, HUD, réglages, raccourcis, inspecteur de tirs | `ps-client/src/ui.rs`, `settings.rs`, `bindings.rs`, `keyboard_layout.rs` | `docs/client.md`, `QUICKSTART.md` | idem |
 | Son | `ps-client/src/audio.rs` | `docs/client.md` | — |
 | Personnages en jeu (équipes, arme tenue, flux réseau) | `ps-client/src/character/` (`runtime.rs` = entrée, `settings.rs`, `mod.rs::hold_for`) | `docs/client.md` | `character/hitbox_fit.rs`, `settings.rs`, `--character-demo` |

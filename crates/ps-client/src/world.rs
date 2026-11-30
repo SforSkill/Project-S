@@ -4,6 +4,7 @@
 //! every position is multiplied by [`SCALE`].
 
 use bevy::asset::RenderAssetUsages;
+use bevy::light::CascadeShadowConfigBuilder;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use ps_physics::map::{BrushDef, MapDef, RampDir};
@@ -16,6 +17,9 @@ pub const SCALE: f32 = 0.0254;
 
 /// Where the sun light comes from (offset from the map centre, metres); the
 /// sky (`sky.rs`, `tools/sky.py`) puts its sun in the same direction.
+/// Default ambient light (cd/m²): lifts shadows so no corner turns black.
+pub const AMBIENT_BRIGHTNESS: f32 = 600.0;
+
 pub const SUN_OFFSET: Vec3 = Vec3::new(20.0, 60.0, 30.0);
 
 /// Marker for entities that belong to the loaded map (despawned on map change).
@@ -75,7 +79,14 @@ impl MeshBuilder {
                 } else {
                     0.93
                 };
-            let s = shade * checker;
+            // Walls fade slightly towards the floor (stylised contact shadow), which
+            // keeps floors and walls apart at a glance.
+            let grad = if n.y.abs() > 0.7 {
+                1.0
+            } else {
+                0.8 + 0.2 * (p.y / 128.0).clamp(0.0, 1.0)
+            };
+            let s = shade * checker * grad;
             self.pos.push((*p * SCALE).to_array());
             self.normal.push(n.to_array());
             self.color.push([s, s, s, 1.0]);
@@ -214,6 +225,8 @@ pub fn spawn_map(
     def: &MapDef,
     mats: &MaterialTable,
     textures: &SurfaceTextures,
+    lighting: Option<&crate::dressing::Lighting>,
+    ambient: &mut bevy::light::GlobalAmbientLight,
 ) {
     let mut per_mat: BTreeMap<String, MeshBuilder> = BTreeMap::new();
     let builder = |mat: &str| match textures.0.get(mat) {
@@ -247,6 +260,8 @@ pub fn spawn_map(
             .map(|id| mats.get(id).color)
             .unwrap_or([0.6, 0.6, 0.6]);
         let glass = name.contains("glass");
+        let (tint, roughness, metallic) = surface_style(&name);
+        let color = [color[0] * tint[0], color[1] * tint[1], color[2] * tint[2]];
         let material = StandardMaterial {
             base_color: if glass {
                 Color::srgba(color[0], color[1], color[2], 0.35)
@@ -254,7 +269,8 @@ pub fn spawn_map(
                 Color::linear_rgb(color[0], color[1], color[2])
             },
             base_color_texture: textures.0.get(name.as_str()).map(|(t, _)| t.clone()),
-            perceptual_roughness: if glass { 0.1 } else { 0.85 },
+            perceptual_roughness: if glass { 0.1 } else { roughness },
+            metallic: if glass { 0.0 } else { metallic },
             alpha_mode: if glass {
                 AlphaMode::Blend
             } else {
@@ -314,15 +330,29 @@ pub fn spawn_map(
             Color::srgba(0.2, 0.6, 1.0, 0.08),
         );
     }
-    // Lighting: a sun with shadows and a soft fill from the sky colour.
+    // Lighting: a sun with readable shadows and a soft fill from the sky colour.
+    let l = lighting.cloned().unwrap_or_default();
     let centre = (def.bounds_min + def.bounds_max) * 0.5 * SCALE;
+    let mut dir = Vec3::from_array(l.sun_dir).normalize_or(SUN_OFFSET.normalize());
+    if dir.y < 0.1 {
+        // A vector pointing down is the light's travel direction; keep the sun above.
+        dir = Vec3::new(dir.x, dir.y.abs().max(0.1), dir.z).normalize();
+    }
     commands.spawn((
         DirectionalLight {
-            illuminance: 9000.0,
+            illuminance: l.sun_lux.clamp(0.0, 100_000.0),
+            color: Color::srgb(l.sun_color[0], l.sun_color[1], l.sun_color[2]),
             shadow_maps_enabled: true,
             ..default()
         },
-        Transform::from_translation(centre + SUN_OFFSET).looking_at(centre, Vec3::Y),
+        CascadeShadowConfigBuilder {
+            num_cascades: 4,
+            first_cascade_far_bound: 10.0,
+            maximum_distance: 90.0,
+            ..default()
+        }
+        .build(),
+        Transform::from_translation(centre + dir * 70.0).looking_at(centre, Vec3::Y),
         MapEntity,
     ));
     commands.spawn((
@@ -336,6 +366,24 @@ pub fn spawn_map(
             .looking_at(centre, Vec3::Y),
         MapEntity,
     ));
+    ambient.color = Color::srgb(l.ambient[0], l.ambient[1], l.ambient[2]);
+    ambient.brightness = l.ambient_brightness.clamp(0.0, 5000.0);
+}
+
+/// Colour multiplier, roughness and metalness of a structural material: stylised
+/// concrete (warm, matt), painted metal (cool, slightly metallic), readable floors.
+fn surface_style(name: &str) -> ([f32; 3], f32, f32) {
+    if name.starts_with("metal") {
+        ([0.9, 1.0, 1.12], 0.5, 0.25)
+    } else if name.starts_with("concrete") {
+        ([1.06, 1.03, 0.98], 0.92, 0.0)
+    } else if name == "tile" {
+        ([1.0, 1.02, 1.05], 0.55, 0.0)
+    } else if name == "plaster" || name == "brick" {
+        ([1.0, 1.0, 1.0], 0.9, 0.0)
+    } else {
+        ([1.0, 1.0, 1.0], 0.8, 0.0)
+    }
 }
 
 #[cfg(test)]
