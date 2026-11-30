@@ -15,6 +15,13 @@ Séparation en dépôts : ce dépôt ne garde que le client. Comportement de jeu
 ### Retiré
 - `engine-*`, `game-rules`, `game-sim`, `game-server`, `configs/`, `maps/`, `tools/mapgen`, `deploy/` (dans leurs dépôts respectifs) ; `tools/netlab` et ses résultats (Project-s-lab) ; documentation transversale (Project-s-docs).
 
+## [0.1.0-alpha.4](https://github.com/SforSkill/Project-s/compare/v0.1.0-alpha.3...v0.1.0-alpha.4) (2026-11-30)
+
+
+### Features
+
+* **client:** habillage GLB des cartes, personnages animés, sélection des cartes ([#18](https://github.com/SforSkill/Project-s/issues/18)) ([879d85e](https://github.com/SforSkill/Project-s/commit/879d85effa565ff03186467bff8b66f28f9ab8e3))
+
 ## [0.1.0-alpha.3](https://github.com/SforSkill/Project-s/compare/v0.1.0-alpha.2...v0.1.0-alpha.3) (2026-11-29)
 
 
