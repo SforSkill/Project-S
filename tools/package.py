@@ -6,7 +6,7 @@
     python tools/package.py third-party    # writes THIRD_PARTY_LICENSES.md only
 
 Archives go to dist/ with a .sha256 file each. The content (configs/, maps/,
-manifests/, from Project-s-content at the version of .content-version) sits next
+manifests/, assets/, catalog/, licenses/, from Project-s-content at the version of .content-version) sits next
 to the executable, where the client looks for it first. The dedicated server is
 released by Project-s-server.
 """
@@ -125,6 +125,10 @@ def main():
     shutil.copytree(content / "configs", stage / "configs", ignore=shutil.ignore_patterns("local*"))
     shutil.copytree(content / "maps", stage / "maps")
     shutil.copytree(content / "manifests", stage / "manifests")
+    # Client-only content (GLB props/characters, catalogue, asset licences).
+    for d in ["assets", "catalog", "licenses"]:
+        if (content / d).is_dir():
+            shutil.copytree(content / d, stage / d)
     for f in ["README.md", "QUICKSTART.md", "LICENSE"]:
         shutil.copy2(ROOT / f, stage / f)
     third_party(k["packages"], stage / "THIRD_PARTY_LICENSES.md")
