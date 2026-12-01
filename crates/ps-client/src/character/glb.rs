@@ -145,6 +145,8 @@ pub struct GlbInput {
     pub weapon_key: u16,
     /// Body rotation rate (degrees per second), for the steps when turning on the spot.
     pub turn_rate: f32,
+    /// Inspecting the weapon (networked flag).
+    pub inspecting: bool,
 }
 
 /// Timed procedural pose (see `ik`).
@@ -152,6 +154,7 @@ pub struct GlbInput {
 pub enum PoseAct {
     Throw,
     Switch,
+    Inspect,
 }
 
 impl Default for GlbInput {
@@ -168,6 +171,7 @@ impl Default for GlbInput {
             working: false,
             weapon_key: u16::MAX,
             turn_rate: 0.0,
+            inspecting: false,
         }
     }
 }
@@ -203,6 +207,7 @@ pub struct GlbChar {
     prev_ground: bool,
     prev_alive: bool,
     prev_reload: bool,
+    prev_inspect: bool,
     land_t: f32,
     leg: f32,
     twist: f32,
@@ -213,6 +218,7 @@ pub struct GlbChar {
     pub(super) spawn_scaled: bool,
     throw_t: f32,
     switch_t: f32,
+    inspect_t: f32,
     prev_key: u16,
     prev_yaw: Option<f32>,
     /// Holds a timed pose at a fixed phase (capture mode).
@@ -234,6 +240,7 @@ impl GlbChar {
             prev_ground: true,
             prev_alive: true,
             prev_reload: false,
+            prev_inspect: false,
             land_t: 0.0,
             leg: 0.0,
             twist: 0.0,
@@ -244,6 +251,7 @@ impl GlbChar {
             spawn_scaled: false,
             throw_t: 0.0,
             switch_t: 0.0,
+            inspect_t: 0.0,
             prev_key: u16::MAX,
             prev_yaw: None,
             freeze: None,
@@ -260,6 +268,9 @@ impl GlbChar {
         }
         if self.switch_t > 0.0 {
             return Some((PoseAct::Switch, 1.0 - self.switch_t / ik::SWITCH_TIME));
+        }
+        if self.inspect_t > 0.0 {
+            return Some((PoseAct::Inspect, 1.0 - self.inspect_t / ik::INSPECT_TIME));
         }
         None
     }
@@ -414,6 +425,7 @@ pub fn sync_players(
             reload_time: p.reload_time,
             working: p.working,
             weapon_key: p.weapon_key,
+            inspecting: p.inspecting,
             turn_rate: {
                 let dt = time.delta_secs().max(1e-3);
                 let r = ch.prev_yaw.map_or(0.0, |y| {
@@ -711,7 +723,7 @@ pub fn finish_setup(
 }
 
 /// Orientation of the weapon in the hand bone (tuned on captures, see `docs/client.md`).
-const WEAPON_GRIP: (Vec3, Quat) = (
+pub(super) const WEAPON_GRIP: (Vec3, Quat) = (
     Vec3::new(0.0, 0.0, 0.0),
     Quat::from_xyzw(
         -std::f32::consts::FRAC_1_SQRT_2,
@@ -884,6 +896,12 @@ pub fn animate(
             ch.hit_slot = if head { HIT_H } else { HIT_C };
             restart(ch.hit_slot, 1.6, &mut player);
         }
+        if !i.inspecting || !i.alive {
+            ch.inspect_t = 0.0;
+        } else if ch.inspect_t <= 0.0 && !ch.prev_inspect {
+            ch.inspect_t = ik::INSPECT_TIME;
+        }
+        ch.prev_inspect = i.inspecting;
         if i.reloading && !ch.prev_reload {
             let speed = (1.667 / i.reload_time.max(0.3)).clamp(0.4, 3.0);
             restart(RELOAD, speed, &mut player);
@@ -896,6 +914,7 @@ pub fn animate(
         ch.land_t = (ch.land_t - dt).max(0.0);
         ch.throw_t = (ch.throw_t - dt).max(0.0);
         ch.switch_t = (ch.switch_t - dt).max(0.0);
+        ch.inspect_t = (ch.inspect_t - dt).max(0.0);
 
         // Cadence follows the real speed, legs turn towards the direction of travel.
         let speed = gait_speed(&i);
