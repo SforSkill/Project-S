@@ -15,6 +15,13 @@ Séparation en dépôts : ce dépôt ne garde que le client. Comportement de jeu
 ### Retiré
 - `engine-*`, `game-rules`, `game-sim`, `game-server`, `configs/`, `maps/`, `tools/mapgen`, `deploy/` (dans leurs dépôts respectifs) ; `tools/netlab` et ses résultats (Project-s-lab) ; documentation transversale (Project-s-docs).
 
+## [0.1.0-alpha.7](https://github.com/SforSkill/Project-s/compare/v0.1.0-alpha.6...v0.1.0-alpha.7) (2026-12-01)
+
+
+### Features
+
+* **character:** fusil épaulé et inspection d'arme visible des autres joueurs ([#25](https://github.com/SforSkill/Project-s/issues/25)) ([175699a](https://github.com/SforSkill/Project-s/commit/175699a6eeb886ed2a8a051c1c8523b7bfa6ccfb))
+
 ## [0.1.0-alpha.6](https://github.com/SforSkill/Project-s/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-01)
 
 
