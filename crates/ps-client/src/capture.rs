@@ -95,7 +95,7 @@ fn value(args: &[String], key: &str) -> Option<String> {
 }
 
 /// `x,y,z,yaw,vfwd,vright,hold,team[,flags]`; hold: empty|pistol|rifle|sniper|knife|grenade|bomb,
-/// flags: `c` crouched, `a` airborne, `d` dead, `f` firing, `w` planting, `t` throw, `s` switch;
+/// flags: `c` crouched, `a` airborne, `d` dead, `f` firing, `w` planting, `t` throw, `s` switch, `i` inspect;
 /// team: red|blue.
 fn parse_char(s: &str) -> Option<DemoChar> {
     let p: Vec<&str> = s.split(',').map(str::trim).collect();
@@ -205,6 +205,8 @@ pub fn run(
                         ch.freeze = Some((crate::character::glb::PoseAct::Throw, 0.3));
                     } else if c.flags.contains('s') {
                         ch.freeze = Some((crate::character::glb::PoseAct::Switch, 0.3));
+                    } else if c.flags.contains('i') {
+                        ch.freeze = Some((crate::character::glb::PoseAct::Inspect, 0.3));
                     }
                     commands.spawn((
                         WorldAssetRoot(g.scene(true)),
