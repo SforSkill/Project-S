@@ -4556,8 +4556,8 @@ dependencies = [
 
 [[package]]
 name = "ps-engine-character"
-version = "0.1.1"
-source = "git+https://github.com/SforSkill/Project-s-engine?tag=v0.1.1#afc0468ec9babf3839b50a35bafb2b98f8255e2d"
+version = "0.2.0"
+source = "git+https://github.com/SforSkill/Project-s-engine?tag=v0.2.0#8ce21f6057a64971b33db0f026e0950680fc869d"
 dependencies = [
  "bevy",
  "serde",

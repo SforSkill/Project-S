@@ -16,9 +16,11 @@
 //! * The procedural character stays the fallback: it is hidden for a player
 //!   only while that player's GLB body is loaded and ready.
 //!
-//! Missing clips (8 directions, rifle, sniper, silenced walk, turn in place,
-//! grenade, bomb, respawn) are not invented: rifle and sniper reuse the pistol
-//! pose, grenade and bomb the unarmed one, the rest is simply absent.
+//! Missing clips are not invented. Eight directions = the forward walk turned
+//! towards the travel direction (torso counter-rotated); a silent walk is the
+//! same walk at its lower cadence; turning on the spot plays short steps.
+//! Rifle / sniper grip, grenade throw, bomb plant / defuse, weapon switch and
+//! respawn are computed on top of the clips by `ik` (procedural, no clip).
 
 use super::runtime::{Character, CharacterAssets, Characters};
 use crate::dressing::{ContentDir, SOURCE};
@@ -33,6 +35,7 @@ use ps_engine_character::anim::Hold;
 use ps_engine_character::style::PaletteId;
 use std::collections::HashMap;
 
+use super::ik::{self, ArmBones};
 use super::runtime::{BodyPart, CharEvent, CharacterFeed, WeaponPart};
 
 /// Walk-cycle ground speed of the clips (u/s): speed of the stance foot relative
@@ -136,6 +139,19 @@ pub struct GlbInput {
     pub hold: Hold,
     pub reloading: bool,
     pub reload_time: f32,
+    /// Planting or defusing.
+    pub working: bool,
+    /// Changes when the player switches weapon.
+    pub weapon_key: u16,
+    /// Body rotation rate (degrees per second), for the steps when turning on the spot.
+    pub turn_rate: f32,
+}
+
+/// Timed procedural pose (see `ik`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum PoseAct {
+    Throw,
+    Switch,
 }
 
 impl Default for GlbInput {
@@ -149,6 +165,9 @@ impl Default for GlbInput {
             hold: Hold::Empty,
             reloading: false,
             reload_time: 1.667,
+            working: false,
+            weapon_key: u16::MAX,
+            turn_rate: 0.0,
         }
     }
 }
@@ -158,6 +177,7 @@ struct Ready {
     spine: Entity,
     meshes: Vec<(Entity, Mat)>,
     weapon: Entity,
+    bones: Option<ArmBones>,
     shown: bool,
 }
 
@@ -189,6 +209,14 @@ pub struct GlbChar {
     reverse: bool,
     hold: Hold,
     rigged: bool,
+    pub(super) spawn_t: f32,
+    pub(super) spawn_scaled: bool,
+    throw_t: f32,
+    switch_t: f32,
+    prev_key: u16,
+    prev_yaw: Option<f32>,
+    /// Holds a timed pose at a fixed phase (capture mode).
+    pub freeze: Option<(PoseAct, f32)>,
 }
 
 impl GlbChar {
@@ -212,7 +240,32 @@ impl GlbChar {
             reverse: false,
             hold: Hold::Empty,
             rigged: false,
+            spawn_t: 0.0,
+            spawn_scaled: false,
+            throw_t: 0.0,
+            switch_t: 0.0,
+            prev_key: u16::MAX,
+            prev_yaw: None,
+            freeze: None,
         }
+    }
+
+    /// Timed procedural pose in progress and its phase (0..1).
+    pub fn act(&self) -> Option<(PoseAct, f32)> {
+        if self.freeze.is_some() {
+            return self.freeze;
+        }
+        if self.throw_t > 0.0 {
+            return Some((PoseAct::Throw, 1.0 - self.throw_t / ik::THROW_TIME));
+        }
+        if self.switch_t > 0.0 {
+            return Some((PoseAct::Switch, 1.0 - self.switch_t / ik::SWITCH_TIME));
+        }
+        None
+    }
+
+    pub(super) fn bones(&self) -> Option<ArmBones> {
+        self.ready.as_ref().and_then(|r| r.bones)
     }
 
     /// True once the body is skinned, painted and animated (the procedural one then hides).
@@ -234,7 +287,8 @@ pub fn plugin(app: &mut App) {
     .add_systems(Startup, setup)
     .add_systems(
         PostUpdate,
-        twist_torso
+        (twist_torso, ik::apply)
+            .chain()
             .after(AnimationSystems)
             .before(TransformSystems::Propagate),
     );
@@ -271,6 +325,7 @@ pub fn collect_events(feed: Res<CharacterFeed>, mut pending: ResMut<PendingEvent
 /// Creates, updates and removes the GLB characters of the players in the feed.
 pub fn sync_players(
     mut commands: Commands,
+    time: Res<Time>,
     feed: Res<CharacterFeed>,
     pending: Res<PendingEvents>,
     chars: Res<Characters>,
@@ -357,6 +412,16 @@ pub fn sync_players(
             hold: p.hold,
             reloading: p.reloading,
             reload_time: p.reload_time,
+            working: p.working,
+            weapon_key: p.weapon_key,
+            turn_rate: {
+                let dt = time.delta_secs().max(1e-3);
+                let r = ch.prev_yaw.map_or(0.0, |y| {
+                    ((p.yaw - y + 540.0).rem_euclid(360.0) - 180.0) / dt
+                });
+                ch.prev_yaw = Some(p.yaw);
+                ch.input.turn_rate + (r - ch.input.turn_rate) * (1.0 - (-dt * 10.0).exp())
+            },
         };
         for (id, ev) in &pending.0 {
             if *id == p.id {
@@ -459,11 +524,19 @@ pub fn finish_setup(
         let mut hand = None;
         let mut armature = None;
         let mut meshes = Vec::new();
+        let mut named: HashMap<String, Entity> = HashMap::new();
         for d in children.iter_descendants(root) {
             if players.contains(d) {
                 player = Some(d);
             }
             if let Ok(n) = names.get(d) {
+                if n.starts_with("clavicle_")
+                    || n.starts_with("upperarm_")
+                    || n.starts_with("lowerarm_")
+                    || n.starts_with("hand_")
+                {
+                    named.insert(n.as_str().to_owned(), d);
+                }
                 match n.as_str() {
                     "spine_01" => spine = Some(d),
                     "hand_r" => hand = Some(d),
@@ -631,6 +704,7 @@ pub fn finish_setup(
             spine,
             meshes,
             weapon,
+            bones: ArmBones::find(|n| named.get(n).copied()),
             shown: false,
         });
     }
@@ -656,6 +730,19 @@ fn smooth_step(a: f32, b: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
+/// Ground speed driving the gait: the real one, or short steps (as if at
+/// `SHUFFLE_SPEED`) when the body turns on the spot.
+fn gait_speed(i: &GlbInput) -> f32 {
+    let speed = Vec2::new(i.local_vel.x, i.local_vel.z).length();
+    if speed < 20.0 && i.on_ground {
+        speed.max(SHUFFLE_SPEED * smooth_step(60.0, 180.0, i.turn_rate.abs()))
+    } else {
+        speed
+    }
+}
+
+const SHUFFLE_SPEED: f32 = 30.0;
+
 /// Target weight of every slot for the current state (before smoothing).
 fn targets(ch: &GlbChar) -> [f32; SLOTS] {
     let i = &ch.input;
@@ -664,9 +751,13 @@ fn targets(ch: &GlbChar) -> [f32; SLOTS] {
         t[DEATH] = 1.0;
         return t;
     }
-    let speed = Vec2::new(i.local_vel.x, i.local_vel.z).length();
+    let speed = gait_speed(i);
     let moving = smooth_step(6.0, 40.0, speed);
-    let d = i.duck.clamp(0.0, 1.0);
+    let d = if i.working {
+        1.0
+    } else {
+        i.duck.clamp(0.0, 1.0)
+    };
     // Lower body.
     if ch.land_t > 0.0 {
         t[LAND] = 1.0;
@@ -756,6 +847,14 @@ pub fn animate(
                 a.seek_to(0.0);
             }
             ch.w = [0.0; SLOTS];
+            ch.spawn_t = ik::SPAWN_TIME;
+            ch.spawn_scaled = true;
+        }
+        if i.weapon_key != ch.prev_key {
+            if ch.prev_key != u16::MAX && i.alive {
+                ch.switch_t = ik::SWITCH_TIME;
+            }
+            ch.prev_key = i.weapon_key;
         }
         if i.on_ground && !ch.prev_ground && i.alive {
             ch.land_t = 0.4;
@@ -765,6 +864,10 @@ pub fn animate(
         if !i.on_ground && ch.prev_ground {
             restart(START, 2.2, &mut player);
             restart(upper(START), 2.2, &mut player);
+        }
+        if ch.fire && i.hold == Hold::Grenade {
+            ch.fire = false;
+            ch.throw_t = ik::THROW_TIME;
         }
         if ch.fire {
             ch.fire = false;
@@ -791,9 +894,11 @@ pub fn animate(
         ch.shoot_t = (ch.shoot_t - dt).max(0.0);
         ch.hit_t = (ch.hit_t - dt).max(0.0);
         ch.land_t = (ch.land_t - dt).max(0.0);
+        ch.throw_t = (ch.throw_t - dt).max(0.0);
+        ch.switch_t = (ch.switch_t - dt).max(0.0);
 
         // Cadence follows the real speed, legs turn towards the direction of travel.
-        let speed = Vec2::new(i.local_vel.x, i.local_vel.z).length();
+        let speed = gait_speed(&i);
         let heading = i.local_vel.x.atan2(i.local_vel.z);
         let (offset, reverse) = if speed > 20.0 {
             if heading.abs() > std::f32::consts::FRAC_PI_2 {
