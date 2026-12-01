@@ -44,7 +44,7 @@ pub struct DemoChar {
     pub vel: Vec3,
     pub hold: Hold,
     pub palette: PaletteId,
-    /// `c` crouched, `a` airborne, `d` dead, `f` firing.
+    /// `c` crouched, `a` airborne, `d` dead, `f` firing, `w` planting, `t` throw, `s` switch.
     pub flags: String,
 }
 
@@ -94,7 +94,8 @@ fn value(args: &[String], key: &str) -> Option<String> {
         .cloned()
 }
 
-/// `x,y,z,yaw,vfwd,vright,hold,team[,flags]`; hold: empty|pistol|rifle|sniper|knife,
+/// `x,y,z,yaw,vfwd,vright,hold,team[,flags]`; hold: empty|pistol|rifle|sniper|knife|grenade|bomb,
+/// flags: `c` crouched, `a` airborne, `d` dead, `f` firing, `w` planting, `t` throw, `s` switch;
 /// team: red|blue.
 fn parse_char(s: &str) -> Option<DemoChar> {
     let p: Vec<&str> = s.split(',').map(str::trim).collect();
@@ -108,6 +109,8 @@ fn parse_char(s: &str) -> Option<DemoChar> {
         "rifle" => Hold::Rifle,
         "sniper" => Hold::Sniper,
         "knife" => Hold::Knife,
+        "grenade" => Hold::Grenade,
+        "bomb" => Hold::Bomb,
         _ => return None,
     };
     let palette = match p[7] {
@@ -193,9 +196,16 @@ pub fn run(
                         on_ground: !c.flags.contains('a'),
                         alive: !c.flags.contains('d'),
                         hold: c.hold,
+                        working: c.flags.contains('w'),
                         ..default()
                     };
                     ch.fire = c.flags.contains('f');
+                    // Timed poses held mid-way: `t` throw (wind-up), `s` switch.
+                    if c.flags.contains('t') {
+                        ch.freeze = Some((crate::character::glb::PoseAct::Throw, 0.3));
+                    } else if c.flags.contains('s') {
+                        ch.freeze = Some((crate::character::glb::PoseAct::Switch, 0.3));
+                    }
                     commands.spawn((
                         WorldAssetRoot(g.scene(true)),
                         ch,

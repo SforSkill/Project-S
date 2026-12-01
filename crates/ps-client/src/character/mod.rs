@@ -9,6 +9,7 @@
 pub mod glb;
 #[cfg(test)]
 mod hitbox_fit;
+mod ik;
 pub mod runtime;
 pub mod settings;
 mod weapon_models;
