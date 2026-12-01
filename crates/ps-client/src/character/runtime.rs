@@ -11,6 +11,7 @@ use bevy::light::NotShadowCaster;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 use ps_engine_character::anim::{Action, AnimInput, Animator, Hold};
+use ps_engine_character::clip::{Clip, ClipBank};
 use ps_engine_character::fx::{Emit, LiquidFx, Rng, liquid_mesh};
 use ps_engine_character::liquid::{CharacterStyle, LiquidMaterial, LiquidMaterials, Use};
 use ps_engine_character::mesh::{self, Lod, Parts};
@@ -19,6 +20,7 @@ use ps_engine_character::style::{PaletteId, Quality};
 use ps_engine_character::weapon_mesh;
 use ps_sim_core::Team;
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Network state of one visible player, as the presentation needs it.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -87,6 +89,8 @@ pub struct CharacterFeed {
     pub events: Vec<(u8, CharEvent)>,
     /// Camera position (m), for effect culling.
     pub eye: Vec3,
+    /// The inspect key was just pressed (first-person animation only).
+    pub inspect: bool,
 }
 
 impl Default for CharacterFeed {
@@ -98,6 +102,7 @@ impl Default for CharacterFeed {
             free_for_all: false,
             events: Vec::new(),
             eye: Vec3::ZERO,
+            inspect: false,
         }
     }
 }
@@ -109,6 +114,8 @@ pub struct CharacterAssets {
     arms: Handle<Mesh>,
     inverse_bindposes: Handle<SkinnedMeshInverseBindposes>,
     weapons: HashMap<Hold, Handle<Mesh>>,
+    /// Sampled clips (landing, hit, death) of the content, if present.
+    bank: Option<Arc<ClipBank>>,
     weapon_mat: Handle<StandardMaterial>,
     /// Triangle counts per LOD (debug panel).
     pub triangles: [usize; 3],
@@ -139,7 +146,9 @@ pub fn setup_assets(
     mut meshes: ResMut<Assets<Mesh>>,
     mut bindposes: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
+    content: Option<Res<crate::dressing::ContentDir>>,
 ) {
+    let bank = content.and_then(|c| load_bank(&c.0));
     let lods = [Lod::High, Lod::Mid, Lod::Far].map(|l| mesh::humanoid(l, Parts::FullBody));
     let triangles = [0, 1, 2].map(|i| lods[i].triangle_count());
     let body = [0, 1, 2].map(|i| meshes.add(skinned(&lods[i])));
@@ -162,6 +171,7 @@ pub fn setup_assets(
         arms,
         inverse_bindposes: bindposes.add(SkinnedMeshInverseBindposes::from(inv)),
         weapons,
+        bank,
         weapon_mat: mats.add(StandardMaterial {
             base_color: Color::WHITE,
             perceptual_roughness: 0.55,
@@ -329,6 +339,31 @@ fn spawn_rig(
     }
 }
 
+/// Reads `assets/animations/clips/*.ron` (written offline by the content's
+/// `retarget_ual.py`). Missing or unreadable clips leave the motion procedural.
+fn load_bank(content: &std::path::Path) -> Option<Arc<ClipBank>> {
+    let dir = content.join("assets/animations/clips");
+    let mut clips = Vec::new();
+    for e in std::fs::read_dir(&dir).ok()?.flatten() {
+        let path = e.path();
+        if path.extension().is_none_or(|x| x != "ron") {
+            continue;
+        }
+        match std::fs::read_to_string(&path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| ron::from_str::<Clip>(&t).map_err(|e| e.to_string()))
+        {
+            Ok(c) => clips.push(c),
+            Err(err) => warn!("characters: clip {} ignored ({err})", path.display()),
+        }
+    }
+    if clips.is_empty() {
+        return None;
+    }
+    info!("characters: {} sampled clips", clips.len());
+    Some(Arc::new(ClipBank::from_clips(&clips)))
+}
+
 fn new_character(
     id: u8,
     s: &Spawned,
@@ -336,8 +371,10 @@ fn new_character(
     quality: Quality,
     shared: Handle<LiquidMaterial>,
     fp: bool,
+    bank: Option<Arc<ClipBank>>,
 ) -> Character {
     let mut anim = Animator::default();
+    anim.set_bank(bank);
     anim.secondary = quality == Quality::Ultra;
     Character {
         id,
@@ -441,6 +478,7 @@ pub fn drive(
     fx.camera = feed.eye;
     let feed = &mut *feed;
     let events = std::mem::take(&mut feed.events);
+    let inspect = std::mem::take(&mut feed.inspect);
 
     // Quality change: rebuild every character (LOD ranges, secondary motion).
     if chars.quality != Some(quality) {
@@ -475,9 +513,15 @@ pub fn drive(
                 .unwrap_or_else(|| cs.palette_in(p.team, feed.viewer, feed.free_for_all));
             let shared = mats.get(&mut assets, &style.0, pal, quality, Use::Body);
             let s = spawn_rig(&mut commands, &a, &shared, quality, false);
-            commands
-                .entity(s.root)
-                .insert(new_character(p.id, &s, pal, quality, shared, false));
+            commands.entity(s.root).insert(new_character(
+                p.id,
+                &s,
+                pal,
+                quality,
+                shared,
+                false,
+                a.bank.clone(),
+            ));
             slot.insert(s.root);
         }
     }
@@ -488,7 +532,7 @@ pub fn drive(
             let shared = mats.get(&mut assets, &style.0, pal, quality, Use::Viewmodel);
             let s = spawn_rig(&mut commands, &a, &shared, quality, true);
             commands.entity(s.root).insert((
-                new_character(me.id, &s, pal, quality, shared, true),
+                new_character(me.id, &s, pal, quality, shared, true, a.bank.clone()),
                 ViewRig,
                 ChildOf(vm),
                 RenderLayers::layer(crate::game::VIEWMODEL_LAYER),
@@ -531,6 +575,7 @@ pub fn drive(
                     hold: me.hold,
                     working: false,
                     alive: me.alive,
+                    turn_rate: 0.0,
                 },
                 me.team,
                 Vec3::ZERO,
@@ -554,6 +599,7 @@ pub fn drive(
                     hold: p.hold,
                     working: p.working,
                     alive: p.alive,
+                    turn_rate: 0.0,
                 },
                 p.team,
                 p.origin * SCALE,
@@ -629,6 +675,10 @@ pub fn drive(
         }
         ch.reloading = reloading;
         ch.hold = inp.hold;
+
+        if fp && alive && inspect {
+            ch.anim.trigger(Action::Inspect);
+        }
 
         // Events.
         for (_, ev) in events.iter().filter(|(id, _)| *id == ch.id) {

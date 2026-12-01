@@ -1,7 +1,7 @@
 # Captures réelles
 
 Prises le 2026-12-01 avec le client release (`--capture-map` et `--autotest`), sous **Xvfb + Mesa llvmpipe
-(rendu logiciel, ~4 images/s)** : ni les FPS ni la qualité ne sont représentatifs d'un GPU. Contenu : Project-s-content v0.4.0.
+(rendu logiciel, ~4 images/s)** : ni les FPS ni la qualité ne sont représentatifs d'un GPU. Contenu : Project-s-content v0.5.0 (vue FPS : v0.5.0 et moteur v0.2.0).
 
 | Fichier | Vue |
 |---|---|
@@ -13,4 +13,4 @@ Prises le 2026-12-01 avec le client release (`--capture-map` et `--autotest`), s
 | `poses-procedurales.jpg` | rifle et sniper à deux mains, grenade (armé), pose de bombe |
 | `personnages-mouvement.jpg` | déplacement latéral, marche couteau, marche accroupie |
 
-Défaut vu, non corrigé : main gauche de l'arme 1re personne hors du garde-main (`redline-vue-fps.jpg`, viewmodel du moteur).
+Vue FPS refaite après correction de la main d'appui (moteur v0.2.0) : la main gauche tient le garde-main.

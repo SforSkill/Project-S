@@ -244,6 +244,7 @@ pub fn input(
     mut grab_state: Local<GrabState>,
     autotest: Option<Res<crate::autotest::AutoTest>>,
     rebind: Res<crate::bindings::Rebind>,
+    mut feed: ResMut<CharacterFeed>,
 ) {
     if autotest.is_some() {
         return;
@@ -328,6 +329,9 @@ pub fn input(
         }
     }
     s.timeline.set_buttons(now, Buttons(b));
+    if just(&k.inspect) {
+        feed.inspect = true;
+    }
     for (name, slot) in k.slots() {
         if just(name) {
             s.timeline.select(slot);

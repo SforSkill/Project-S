@@ -22,7 +22,7 @@ ps-hitreg = { git = "https://github.com/SforSkill/Project-s-simulation", tag = "
 ps-rules = { git = "https://github.com/SforSkill/Project-s-simulation", tag = "v0.2.0" }
 ps-sim = { git = "https://github.com/SforSkill/Project-s-simulation", tag = "v0.2.0" }
 ps-sim-net = { git = "https://github.com/SforSkill/Project-s-simulation", tag = "v0.2.0" }
-ps-engine-character = { git = "https://github.com/SforSkill/Project-s-engine", tag = "v0.1.1" }
+ps-engine-character = { git = "https://github.com/SforSkill/Project-s-engine", tag = "v0.2.0" }
 # Embedded local server: never the `admin` feature (HTTP API, Prometheus) in the client.
 ps-server = { git = "https://github.com/SforSkill/Project-s-server", tag = "v0.2.0-alpha.2", default-features = false }
 
