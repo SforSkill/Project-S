@@ -26,43 +26,37 @@ env:
   TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
-  create:
-    runs-on: ubuntu-22.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.TAG }}
-      - name: Create the pre-release if missing
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
-            --prerelease --verify-tag \
-            --title "Project S client — $TAG" \
-            --notes-file docs/release-notes.md
-
   windows:
-    needs: create
     runs-on: windows-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
       - id: content
         shell: bash
         run: echo "ref=$(tr -d '[:space:]' < .content-version)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: SforSkill/Project-s-content
           ref: ${{ steps.content.outputs.ref }}
           path: Project-s-content
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --release --locked -p ps-client
       - run: python tools/package.py windows-client --content Project-s-content
+      - name: Create the pre-release if missing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Both build jobs run this at once: whichever loses the race sees the
+        # release created by the other one (gh release view), not an error.
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --prerelease --verify-tag \
+            --title "Project S client — $TAG" \
+            --notes-file docs/release-notes.md \
+          || gh release view "$TAG" >/dev/null
       - name: Upload to the release
         shell: bash
         env:
@@ -70,31 +64,42 @@ jobs:
         run: gh release upload "$TAG" dist/Project-S-Windows-x64.zip dist/Project-S-Windows-x64.zip.sha256 --clobber
 
   linux:
-    needs: create
     # 22.04 (glibc 2.35) so the client runs on Debian 12 / Ubuntu 22.04.
     runs-on: ubuntu-22.04
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.TAG }}
       - id: content
         shell: bash
         run: echo "ref=$(tr -d '[:space:]' < .content-version)" >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: SforSkill/Project-s-content
           ref: ${{ steps.content.outputs.ref }}
           path: Project-s-content
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: cargo build --release --locked -p ps-client
       - run: python3 tools/package.py linux-client --content Project-s-content
       - name: Smoke test of the packaged client (data check, no window)
         run: |
           mkdir smoke && tar xzf dist/Project-S-Linux-x64.tar.gz -C smoke
           ./smoke/Project-S/Project-S --check
+      - name: Create the pre-release if missing
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Both build jobs run this at once: whichever loses the race sees the
+        # release created by the other one (gh release view), not an error.
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" \
+            --prerelease --verify-tag \
+            --title "Project S client — $TAG" \
+            --notes-file docs/release-notes.md \
+          || gh release view "$TAG" >/dev/null
       - name: Upload to the release
         env:
           GH_TOKEN: ${{ github.token }}
