@@ -15,6 +15,13 @@ Séparation en dépôts : ce dépôt ne garde que le client. Comportement de jeu
 ### Retiré
 - `engine-*`, `game-rules`, `game-sim`, `game-server`, `configs/`, `maps/`, `tools/mapgen`, `deploy/` (dans leurs dépôts respectifs) ; `tools/netlab` et ses résultats (Project-s-lab) ; documentation transversale (Project-s-docs).
 
+## [0.1.0-alpha.6](https://github.com/SforSkill/Project-s/compare/v0.1.0-alpha.5...v0.1.0-alpha.6) (2026-12-01)
+
+
+### Features
+
+* **character:** poses procédurales GLB, inspection, clips échantillonnés et captures ([#22](https://github.com/SforSkill/Project-s/issues/22)) ([c971523](https://github.com/SforSkill/Project-s/commit/c9715236bfffff27809206819ac7c4a96cba59be))
+
 ## [0.1.0-alpha.5](https://github.com/SforSkill/Project-s/compare/v0.1.0-alpha.4...v0.1.0-alpha.5) (2026-11-30)
 
 
