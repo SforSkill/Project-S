@@ -82,6 +82,11 @@ jobs:
           path: Project-s-content
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          # Cache du job release-check de la CI (rust.yml), écrit sur main avec
+          # les mêmes unités ; la release le lit sans l'écrire.
+          shared-key: release-check
+          save-if: false
       - run: cargo build --release --locked -p ps-client
       - run: python3 tools/package.py linux-client --content Project-s-content
       - name: Smoke test of the packaged client (data check, no window)
