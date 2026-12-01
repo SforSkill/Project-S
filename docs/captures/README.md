@@ -11,6 +11,7 @@ Prises le 2026-12-01 avec le client release (`--capture-map` et `--autotest`), s
 | `redline-duel.jpg` | aim_redline_ps : zone de duel |
 | `redline-vue-fps.jpg` | vue FPS en partie (HUD, arme 1re personne) |
 | `poses-procedurales.jpg` | rifle et sniper à deux mains, grenade (armé), pose de bombe |
+| `poses-epaulees-inspection.jpg` | fusil et sniper épaulés, inspection d'arme vue par un autre joueur (pistolet), dos du fusil épaulé |
 | `personnages-mouvement.jpg` | déplacement latéral, marche couteau, marche accroupie |
 
 Vue FPS refaite après correction de la main d'appui (moteur v0.2.0) : la main gauche tient le garde-main.

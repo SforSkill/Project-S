@@ -536,6 +536,7 @@ pub fn update_scene(
             visible: r.flags & eflags::STALE == 0,
             working: r.flags & (eflags::PLANTING | eflags::DEFUSING) != 0,
             reloading: r.flags & eflags::RELOADING != 0,
+            inspecting: r.flags & eflags::INSPECTING != 0,
             team: r.team,
             hold,
             weapon_key: r.weapon.map_or(u16::MAX - 1, |w| w.0 as u16),

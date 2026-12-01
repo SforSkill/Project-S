@@ -395,6 +395,7 @@ fn idle(id: u8, pos_m: Vec3, yaw: f32, team: Team) -> CharState {
         visible: true,
         working: false,
         reloading: false,
+        inspecting: false,
         team,
         hold: Hold::Rifle,
         weapon_key: 0,

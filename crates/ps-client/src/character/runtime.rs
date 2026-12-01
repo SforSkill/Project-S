@@ -40,6 +40,8 @@ pub struct CharState {
     pub visible: bool,
     pub working: bool,
     pub reloading: bool,
+    /// Inspecting the weapon (networked, cosmetic).
+    pub inspecting: bool,
     pub team: Team,
     pub hold: Hold,
     /// Changes when the player switches weapon.
@@ -208,6 +210,7 @@ pub struct Character {
     first_person: bool,
     weapon_key: u16,
     reloading: bool,
+    inspecting: bool,
     /// Has been seen alive since it was spawned (no melt for a body that
     /// was already dead when it came into view).
     seen_alive: bool,
@@ -387,6 +390,7 @@ fn new_character(
         first_person: fp,
         weapon_key: u16::MAX,
         reloading: false,
+        inspecting: false,
         seen_alive: false,
         was_alive: false,
         respawn: None,
@@ -676,9 +680,12 @@ pub fn drive(
         ch.reloading = reloading;
         ch.hold = inp.hold;
 
-        if fp && alive && inspect {
+        // Local player: the key; others: the networked flag (rising edge).
+        let flag = !fp && by_id.get(&ch.id).is_some_and(|p| p.inspecting);
+        if alive && (if fp { inspect } else { flag && !ch.inspecting }) {
             ch.anim.trigger(Action::Inspect);
         }
+        ch.inspecting = flag;
 
         // Events.
         for (_, ev) in events.iter().filter(|(id, _)| *id == ch.id) {
