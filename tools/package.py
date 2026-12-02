@@ -146,8 +146,20 @@ def main():
             if ti.isfile() and Path(ti.name).name in k["bins"]:
                 ti.mode = 0o755
             return ti
-        with tarfile.open(out, "w:gz") as t:
-            t.add(stage, arcname=k["dir"], filter=norm)
+        # Same gzip format and level (9) as tarfile's "w:gz"; pigz compresses on
+        # every core when it is installed (CI release), tarfile otherwise.
+        pigz = shutil.which("pigz")
+        if pigz:
+            with open(out, "wb") as f:
+                p = subprocess.Popen([pigz, "-9", "-c"], stdin=subprocess.PIPE, stdout=f)
+                with tarfile.open(fileobj=p.stdin, mode="w|") as t:
+                    t.add(stage, arcname=k["dir"], filter=norm)
+                p.stdin.close()
+                if p.wait() != 0:
+                    sys.exit("pigz a échoué")
+        else:
+            with tarfile.open(out, "w:gz") as t:
+                t.add(stage, arcname=k["dir"], filter=norm)
     digest = sha256(out)
     print(f"{out} ({out.stat().st_size / 1e6:.1f} Mo) sha256 {digest}")
 
