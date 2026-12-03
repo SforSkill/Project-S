@@ -6,7 +6,7 @@ Livrer le jeu sur le poste du joueur : le client natif `Project-S` (Bevy + egui)
 ## 2. Responsabilités
 | Crate | Contenu |
 |---|---|
-| `ps-client` | Binaire `Project-S` : point d'entrée, menus, HUD, interface, paramètres (`settings.toml`), entrées, connexion (serveur distant ou `ps-server` embarqué), rendu de la carte, caméra, viewmodel, son procédural, intégration des personnages `ps-engine-character` (`character/` : équipes, arme tenue, événements), inspecteur de tirs (F3), `--autotest`, `--character-demo` |
+| `ps-client` | Binaire `Project-S` : point d'entrée, menus, HUD, interface, paramètres (`settings.toml`), entrées, connexion (serveur distant ou `ps-server` embarqué), rendu de la carte, caméra, viewmodel, son (enregistrements CC0 et synthèse), intégration des personnages `ps-engine-character` (`character/` : équipes, arme tenue, événements), inspecteur de tirs (F3), `--autotest`, `--character-demo` |
 | `ps-netclient` | Réseau client sans E/S : connexion `ps-transport`, horloge, prédiction et réconciliation (`ps-sim-net::predict`), interpolation, extrapolation bornée, entrées sub-tick (`InputTimeline`) ; tests de bout en bout client ↔ serveur (`tests/e2e.rs`, `ps-server` en bibliothèque) |
 | `assets/brand/` | Identité visuelle (logo, icônes, bannière) |
 | `tools/package.py` | Archives de release du client (binaire + contenu épinglé + licences tierces) |

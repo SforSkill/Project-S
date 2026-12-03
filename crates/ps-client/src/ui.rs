@@ -958,19 +958,6 @@ pub fn hud(
         if ch.dot {
             painter.circle_filled(centre, t, col);
         }
-        // Where the next bullet goes with the current recoil (the camera shows half of it).
-        if let (Some(m), Some(w)) = (&me, weapon) {
-            let (rp, ry) = m.hand.recoil_now(w, c.server_time(now));
-            if rp.abs() + ry.abs() > 0.05 {
-                let f = screen_rect.height() * 0.5 / (vertical_fov(FOV) * 0.5).tan();
-                let p = centre
-                    + Vec2::new(
-                        -(ry * 0.5).to_radians().tan() * f,
-                        -(rp * 0.5).to_radians().tan() * f,
-                    );
-                painter.circle_filled(p, 2.0, Color32::from_rgba_unmultiplied(255, 80, 80, 200));
-            }
-        }
     }
     // Hit marker.
     let since_hit = now - hud.hit_marker;
@@ -987,6 +974,33 @@ pub fn hud(
             Vec2::new(-1.0, -1.0),
         ] {
             painter.line_segment([centre + d * 6.0, centre + d * 13.0], Stroke::new(2.0, col));
+        }
+    }
+    // Kill marker: a larger cross that opens and fades; red for a headshot,
+    // with a ring around it.
+    let since_kill = (now - hud.kill_marker) as f32;
+    if (0.0..0.5).contains(&since_kill) {
+        let fade = 1.0 - since_kill / 0.5;
+        let grow = 1.0 + 0.5 * (since_kill / 0.12).min(1.0);
+        let col = if hud.kill_head {
+            Color32::from_rgb(255, 60, 45)
+        } else {
+            white
+        }
+        .gamma_multiply(fade);
+        for d in [
+            Vec2::new(1.0, 1.0),
+            Vec2::new(-1.0, 1.0),
+            Vec2::new(1.0, -1.0),
+            Vec2::new(-1.0, -1.0),
+        ] {
+            painter.line_segment(
+                [centre + d * 8.0 * grow, centre + d * 20.0 * grow],
+                Stroke::new(3.0, col),
+            );
+        }
+        if hud.kill_head {
+            painter.circle_stroke(centre, 26.0 * grow, Stroke::new(2.0, col));
         }
     }
     // Damage direction indicators.

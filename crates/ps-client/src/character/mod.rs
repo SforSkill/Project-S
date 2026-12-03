@@ -10,11 +10,14 @@ pub mod glb;
 #[cfg(test)]
 mod hitbox_fit;
 mod ik;
+pub mod ragdoll;
 pub mod runtime;
 pub mod settings;
+pub mod weapon_glb;
 mod weapon_models;
 
 pub use ps_engine_character::{anim, fx, liquid, style};
+pub use ragdoll::RagdollWorld;
 pub use runtime::{CharEvent, CharState, CharacterFeed, FirstPerson};
 
 use anim::Hold;
@@ -43,5 +46,6 @@ pub fn plugin(app: &mut bevy::prelude::App) {
     glb::plugin(app);
     app.init_resource::<CharacterFeed>()
         .init_resource::<runtime::Characters>()
-        .add_systems(Startup, runtime::setup_assets);
+        .add_systems(Startup, runtime::setup_assets)
+        .add_systems(PostUpdate, weapon_glb::layer_first_person);
 }

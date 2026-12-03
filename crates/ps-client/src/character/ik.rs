@@ -62,7 +62,7 @@ fn bump(s: f32, a: f32, b: f32) -> f32 {
 
 /// Transform of `e` relative to `root` (exclusive), from the local transforms
 /// of this frame.
-fn model_xf(
+pub(super) fn model_xf(
     e: Entity,
     root: Entity,
     tf: &Query<&mut Transform>,

@@ -36,6 +36,7 @@ use ps_engine_character::style::PaletteId;
 use std::collections::HashMap;
 
 use super::ik::{self, ArmBones};
+use super::ragdoll;
 use super::runtime::{BodyPart, CharEvent, CharacterFeed, WeaponPart};
 
 /// Walk-cycle ground speed of the clips (u/s): speed of the stance foot relative
@@ -109,6 +110,9 @@ pub struct GlbAssets {
     /// A file failed to load: the procedural characters stay.
     pub failed: bool,
     materials: HashMap<PaletteId, Handle<StandardMaterial>>,
+    /// Material of the liquid body as loaded, and its per-team tints.
+    liquid_src: Option<Handle<StandardMaterial>>,
+    liquid: HashMap<PaletteId, Handle<StandardMaterial>>,
     eyes: Option<Handle<StandardMaterial>>,
 }
 
@@ -126,6 +130,23 @@ impl GlbAssets {
 /// Events copied from the feed before `drive` consumes them.
 #[derive(Resource, Default)]
 pub struct PendingEvents(Vec<(u8, CharEvent)>);
+
+/// Turn from the game frame (yaw 0 looks toward -z, like `ps-hitreg` and
+/// `ps-engine-character`) to the GLB frame (Quaternius / UAL models face +z,
+/// see `Project-s-content/docs/animations.md`). Without it the bodies are drawn
+/// back to front over their hitboxes.
+const GLB_FACING: f32 = std::f32::consts::PI;
+
+/// World rotation of a GLB body for a game yaw (degrees) and a leg turn
+/// (radians, GLB frame).
+fn glb_rotation(yaw: f32, leg: f32) -> Quat {
+    Quat::from_rotation_y(yaw.to_radians() + GLB_FACING + leg)
+}
+
+/// World velocity seen from a GLB body (+z forward) for a game yaw (degrees).
+fn glb_local_vel(yaw: f32, velocity: Vec3) -> Vec3 {
+    glb_rotation(yaw, 0.0).inverse() * velocity
+}
 
 /// What a GLB character needs to know, local to its own facing.
 #[derive(Clone, Copy, Debug)]
@@ -187,7 +208,10 @@ struct Ready {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Mat {
+    /// Untextured body (UBC mannequins): flat team paint.
     Body,
+    /// Liquid body (`MI_Liquid_*`): keeps its baked maps, tinted by the team colour.
+    Liquid,
     Eyes,
     Hidden,
 }
@@ -220,9 +244,13 @@ pub struct GlbChar {
     switch_t: f32,
     inspect_t: f32,
     prev_key: u16,
+    /// GLB model spawned under the weapon entity: weapon key and root.
+    glb_weapon: Option<(u16, Entity)>,
     prev_yaw: Option<f32>,
     /// Holds a timed pose at a fixed phase (capture mode).
     pub freeze: Option<(PoseAct, f32)>,
+    /// Death ragdoll (see `ragdoll`).
+    pub(super) rag: ragdoll::RagState,
 }
 
 impl GlbChar {
@@ -253,8 +281,10 @@ impl GlbChar {
             switch_t: 0.0,
             inspect_t: 0.0,
             prev_key: u16::MAX,
+            glb_weapon: None,
             prev_yaw: None,
             freeze: None,
+            rag: ragdoll::RagState::default(),
         }
     }
 
@@ -279,6 +309,11 @@ impl GlbChar {
         self.ready.as_ref().and_then(|r| r.bones)
     }
 
+    /// Death ragdoll of this body, if one is running.
+    pub fn ragdoll(&self) -> Option<ragdoll::Probe> {
+        self.rag.probe()
+    }
+
     /// True once the body is skinned, painted and animated (the procedural one then hides).
     pub fn shown(&self) -> bool {
         self.ready.as_ref().is_some_and(|r| r.shown)
@@ -289,16 +324,25 @@ impl GlbChar {
 #[derive(Resource, Default)]
 pub struct GlbChars(HashMap<u8, Entity>);
 
+impl GlbChars {
+    /// GLB body entity of a player.
+    pub fn get(&self, id: u8) -> Option<Entity> {
+        self.0.get(&id).copied()
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.insert_resource(GlbEnabled(
         !std::env::args().any(|a| a == "--procedural-characters"),
     ))
     .init_resource::<PendingEvents>()
     .init_resource::<GlbChars>()
+    .init_resource::<ragdoll::RagdollWorld>()
     .add_systems(Startup, setup)
+    .add_systems(Update, ragdoll::expire)
     .add_systems(
         PostUpdate,
-        (twist_torso, ik::apply)
+        (twist_torso, ik::apply, ragdoll::apply)
             .chain()
             .after(AnimationSystems)
             .before(TransformSystems::Propagate),
@@ -316,13 +360,15 @@ fn setup(mut commands: Commands, assets: Res<AssetServer>, enabled: Res<GlbEnabl
     };
     let gltf = |p: &str| assets.load::<Gltf>(AssetPath::from(format!("{SOURCE}://{p}")));
     commands.insert_resource(GlbAssets {
-        male: scene("assets/characters/ubc_superhero_male.glb"),
+        male: scene("assets/characters/liquid_male.glb"),
         female: scene("assets/characters/ubc_superhero_female.glb"),
         loco: gltf("assets/animations/ual_locomotion.glb"),
         combat: gltf("assets/animations/ual_combat.glb"),
         graph: None,
         failed: false,
         materials: HashMap::new(),
+        liquid_src: None,
+        liquid: HashMap::new(),
         eyes: None,
     });
 }
@@ -346,6 +392,7 @@ pub fn sync_players(
     server: Res<AssetServer>,
     settings: Res<crate::settings::Settings>,
     mut glb: ResMut<GlbChars>,
+    rag_world: Res<ragdoll::RagdollWorld>,
     mut q: Query<(&mut GlbChar, &mut Transform, &mut Visibility), Without<Character>>,
     roots: Query<(&Character, &Visibility), Without<GlbChar>>,
     mut parts: Query<
@@ -385,11 +432,28 @@ pub fn sync_players(
     if assets.failed {
         return;
     }
-    let ids: Vec<u8> = feed.players.iter().map(|p| p.id).collect();
-    let gone: Vec<u8> = glb.0.keys().copied().filter(|i| !ids.contains(i)).collect();
-    for id in gone {
+    // A body still lying when its player respawns or leaves the feed stays as a
+    // corpse (its ragdoll keeps running, `ragdoll::expire` removes it); the
+    // player gets a new body.
+    let lying = |e: Entity| q.get(e).is_ok_and(|(c, _, _)| c.rag.corpse());
+    let released: Vec<u8> = glb
+        .0
+        .iter()
+        .filter(|(id, e)| {
+            feed.players
+                .iter()
+                .find(|p| p.id == **id)
+                .is_none_or(|p| p.alive && lying(**e))
+        })
+        .map(|(id, _)| *id)
+        .collect();
+    for id in released {
         if let Some(e) = glb.0.remove(&id) {
-            commands.entity(e).despawn();
+            if lying(e) {
+                commands.entity(e).insert(ragdoll::Corpse::new(&rag_world));
+            } else {
+                commands.entity(e).despawn();
+            }
         }
     }
     for p in &feed.players {
@@ -415,7 +479,7 @@ pub fn sync_players(
         };
         ch.palette = palette;
         ch.input = GlbInput {
-            local_vel: Quat::from_rotation_y(-p.yaw.to_radians()) * p.velocity,
+            local_vel: glb_local_vel(p.yaw, p.velocity),
             duck: p.duck,
             pitch: p.pitch,
             on_ground: p.on_ground,
@@ -439,15 +503,33 @@ pub fn sync_players(
             if *id == p.id {
                 match ev {
                     CharEvent::Fire => ch.fire = true,
-                    CharEvent::Hit { head, .. } => ch.hit = Some(*head),
+                    CharEvent::Hit { from, head, damage } => {
+                        ch.hit = Some(*head);
+                        let impact = ragdoll::Impact {
+                            from: *from,
+                            head: *head,
+                            damage: *damage,
+                        };
+                        ch.rag.hit = Some((impact, 0.0));
+                    }
                     _ => {}
                 }
             }
         }
+        if p.alive {
+            ch.rag.velocity = p.velocity;
+        }
+        // A ragdoll poses its bones in world space: the root may keep following.
         t.translation = p.origin * SCALE;
-        t.rotation = Quat::from_rotation_y(p.yaw.to_radians() + ch.leg);
-        // Same visibility as the procedural body (melted bodies disappear).
-        let show = ch.shown() && proc_root.is_none_or(|(_, pv)| *pv != Visibility::Hidden);
+        t.rotation = glb_rotation(p.yaw, ch.leg);
+        // Same visibility as the procedural body (melted bodies disappear),
+        // except a ragdoll corpse, which stays on the ground a while.
+        let show = ch.shown()
+            && if ch.rag.active() {
+                ch.rag.corpse() && p.visible
+            } else {
+                proc_root.is_none_or(|(_, pv)| *pv != Visibility::Hidden)
+            };
         let want = if show {
             Visibility::Inherited
         } else {
@@ -504,6 +586,26 @@ fn team_material(
         .clone()
 }
 
+/// Team tint of the liquid body: same baked colour, roughness and normal maps (the colour
+/// map is a near-white swirl, multiplied by the team colour), clear coat kept glossy.
+fn liquid_material(
+    assets: &mut GlbAssets,
+    mats: &mut Assets<StandardMaterial>,
+    p: PaletteId,
+) -> Option<Handle<StandardMaterial>> {
+    if let Some(h) = assets.liquid.get(&p) {
+        return Some(h.clone());
+    }
+    let mut m = mats.get(assets.liquid_src.as_ref()?)?.clone();
+    m.base_color = Color::Srgba(p.palette().primary);
+    m.metallic = 0.0;
+    m.clearcoat = 0.6;
+    m.clearcoat_perceptual_roughness = 0.08;
+    let h = mats.add(m);
+    assets.liquid.insert(p, h.clone());
+    Some(h)
+}
+
 /// Once the scene is instantiated: finds the skeleton, paints the meshes, builds
 /// the shared animation graph (first character) and starts the clips.
 pub fn finish_setup(
@@ -514,7 +616,7 @@ pub fn finish_setup(
     players: Query<(), With<AnimationPlayer>>,
     targets: Query<&AnimationTargetId>,
     mat_names: Query<&GltfMaterialName>,
-    mesh_q: Query<(), With<MeshMaterial3d<StandardMaterial>>>,
+    mesh_q: Query<&MeshMaterial3d<StandardMaterial>>,
     assets: Option<ResMut<GlbAssets>>,
     gltfs: Res<Assets<Gltf>>,
     mut graphs: ResMut<Assets<AnimationGraph>>,
@@ -546,6 +648,7 @@ pub fn finish_setup(
                     || n.starts_with("upperarm_")
                     || n.starts_with("lowerarm_")
                     || n.starts_with("hand_")
+                    || ragdoll::BONES.contains(&n.as_str())
                 {
                     named.insert(n.as_str().to_owned(), d);
                 }
@@ -556,8 +659,14 @@ pub fn finish_setup(
                     _ => {}
                 }
             }
-            if mesh_q.contains(d) {
+            if let Ok(loaded) = mesh_q.get(d) {
                 let kind = match mat_names.get(d).map(|m| m.0.as_str()) {
+                    Ok(n) if n.contains("Liquid") => {
+                        if assets.liquid_src.is_none() {
+                            assets.liquid_src = Some(loaded.0.clone());
+                        }
+                        Mat::Liquid
+                    }
                     Ok(n) if n.contains("Eyes") => Mat::Eyes,
                     Ok(n) if n.contains("Hair") => Mat::Hidden,
                     _ => Mat::Body,
@@ -704,12 +813,31 @@ pub fn finish_setup(
                 })
             })
             .clone();
+        let liquid = liquid_material(&mut assets, &mut mats, ch.palette);
         for (e, kind) in &meshes {
             match kind {
                 Mat::Body => commands.entity(*e).insert(MeshMaterial3d(team.clone())),
+                Mat::Liquid => commands.entity(*e).insert(MeshMaterial3d(
+                    liquid.clone().unwrap_or_else(|| team.clone()),
+                )),
                 Mat::Eyes => commands.entity(*e).insert(MeshMaterial3d(eyes.clone())),
                 Mat::Hidden => commands.entity(*e).insert(Visibility::Hidden),
             };
+        }
+        // Ragdoll: its joints, and every bone it freezes at death.
+        let rag_bones: Option<Vec<Entity>> = ragdoll::BONES
+            .iter()
+            .map(|n| named.get(*n).copied())
+            .collect();
+        ch.rag.bones = rag_bones.zip(armature).and_then(|(b, arm)| {
+            let skeleton = std::iter::once(arm)
+                .chain(children.iter_descendants(arm))
+                .filter(|e| !mesh_q.contains(*e) && *e != weapon)
+                .collect();
+            Some((b.try_into().ok()?, skeleton))
+        });
+        if ch.rag.bones.is_none() {
+            info!("glb : os du ragdoll introuvables, corps sans ragdoll");
         }
         ch.ready = Some(Ready {
             player,
@@ -963,10 +1091,30 @@ pub fn animate(
 
         // Held weapon, drawn with the shared solid meshes.
         let want = if i.alive { i.hold } else { Hold::Empty };
-        if ch.hold != want || ch.ready.as_ref().is_some_and(|r| !r.shown) {
+        let before = ch.glb_weapon.map(|(k, _)| k);
+        let glb = char_assets.as_ref().is_some_and(|ca| {
+            ca.sync_glb_weapon(
+                &mut commands,
+                weapon_e,
+                &mut ch.glb_weapon,
+                i.weapon_key,
+                want,
+                false,
+            )
+        });
+        let glb_changed = before != ch.glb_weapon.map(|(k, _)| k);
+        if ch.hold != want || glb_changed || ch.ready.as_ref().is_some_and(|r| !r.shown) {
             ch.hold = want;
             if let Some(ca) = &char_assets {
-                match ca.weapon(want) {
+                let solid = if glb {
+                    Some((
+                        ca.blank(),
+                        ca.weapon(Hold::Rifle).map(|(_, m)| m).unwrap_or_default(),
+                    ))
+                } else {
+                    ca.weapon(want)
+                };
+                match solid {
                     Some((m, mat)) => {
                         commands.entity(weapon_e).insert((
                             Mesh3d(m),
@@ -1012,10 +1160,14 @@ pub fn repaint(
             continue; // painted at setup
         }
         let m = team_material(&mut assets, &mut mats, ch.palette);
+        let liquid = liquid_material(&mut assets, &mut mats, ch.palette);
         for (e, kind) in &r.meshes {
-            if *kind == Mat::Body {
-                commands.entity(*e).insert(MeshMaterial3d(m.clone()));
-            }
+            let paint = match kind {
+                Mat::Body => m.clone(),
+                Mat::Liquid => liquid.clone().unwrap_or_else(|| m.clone()),
+                Mat::Eyes | Mat::Hidden => continue,
+            };
+            commands.entity(*e).insert(MeshMaterial3d(paint));
         }
     }
 }
@@ -1051,6 +1203,36 @@ mod tests {
     fn lower(t: &[f32; SLOTS]) -> f32 {
         t[..7].iter().sum()
     }
+
+    /// The GLB body (+z forward) must face where the player looks, i.e. where
+    /// the `ps-hitreg` arms point, or shots land behind what is drawn.
+    #[test]
+    fn glb_body_faces_the_view_and_the_hitboxes() {
+        for yaw in [-170.0f32, -90.0, -30.0, 0.0, 45.0, 90.0, 180.0] {
+            let look = ps_sim_core::math::angles_to_forward(0.0, yaw);
+            let body = glb_rotation(yaw, 0.0) * Vec3::Z;
+            assert!(body.abs_diff_eq(look, 1e-5), "yaw {yaw}: {body} != {look}");
+            // Hitbox arms reach forward (-z local in ps-hitreg).
+            let hb = ps_hitreg::hitboxes(&ps_hitreg::Pose {
+                origin: Vec3::ZERO,
+                yaw,
+                duck: 0.0,
+            });
+            let hands = hb.capsules[HITBOX_HANDS].b;
+            assert!(
+                Vec3::new(hands.x, 0.0, hands.z).dot(body) > 15.0,
+                "yaw {yaw}"
+            );
+            // Running forward plays the forward walk, not the reversed one.
+            let v = glb_local_vel(yaw, look * 250.0);
+            assert!(
+                v.abs_diff_eq(Vec3::new(0.0, 0.0, 250.0), 1e-2),
+                "yaw {yaw}: {v}"
+            );
+        }
+    }
+
+    const HITBOX_HANDS: usize = ps_hitreg::HITBOX_COUNT - 1;
 
     #[test]
     fn walking_blends_the_lower_body_to_one() {

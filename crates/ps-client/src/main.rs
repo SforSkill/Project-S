@@ -155,6 +155,7 @@ fn main() -> AppExit {
         Update,
         (
             dressing::preload_selected,
+            dressing::update_ambience,
             game::sync_map,
             game::update_scene,
             game::events,

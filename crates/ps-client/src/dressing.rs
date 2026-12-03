@@ -9,6 +9,11 @@
 //! Assets are read through the `content://` asset source (registered in
 //! `main.rs`, rooted at the content folder). One scene handle exists per
 //! asset id, however many placements use it.
+//!
+//! The collision brushes of a placed prop are not drawn (they would hide the
+//! model, e.g. the square box of a round silo): [`Dressed::covered`] lists them,
+//! computed from the catalogue like `ps-mapgen` does, and `world::spawn_map`
+//! skips the brushes that match one exactly.
 
 use crate::world::{MapEntity, SCALE};
 use bevy::asset::AssetPath;
@@ -75,6 +80,27 @@ pub struct Meta {
     pub thumbnail: String,
 }
 
+/// Looping ambient sound of a map: a WAV under the content folder.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Ambience {
+    pub sound: String,
+    /// Linear gain before the player's game volume, 0..1.
+    #[serde(default = "one")]
+    pub volume: f32,
+}
+
+impl Ambience {
+    /// Only WAV files inside the content folder (the client decodes WAV only).
+    fn safe_path(&self) -> Option<&str> {
+        let p = self.sound.as_str();
+        (p.ends_with(".wav") && !p.contains("..") && !p.starts_with(['/', '\\'])).then_some(p)
+    }
+}
+
+/// Marks the looping ambience of the current map; its volume follows the game volume.
+#[derive(Component)]
+pub struct MapAmbience(pub f32);
+
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default)]
 pub struct MapDressing {
@@ -83,6 +109,7 @@ pub struct MapDressing {
     pub lighting: Lighting,
     pub props: Vec<Prop>,
     pub meta: Meta,
+    pub ambience: Option<Ambience>,
 }
 
 #[derive(Deserialize)]
@@ -95,6 +122,52 @@ struct CatalogFile {
 struct CatalogEntry {
     id: String,
     path: String,
+    #[serde(default)]
+    size: [f32; 3],
+    #[serde(default)]
+    collision: String,
+    #[serde(default)]
+    boxes: Vec<[f32; 6]>,
+}
+
+impl CatalogEntry {
+    /// Collision boxes in the local frame, as `ps-mapgen` (`props.rs`) writes them.
+    fn local_boxes(&self) -> Vec<[f32; 6]> {
+        let [sx, sy, sz] = self.size;
+        match self.collision.as_str() {
+            "box" => vec![[-sx / 2.0, 0.0, -sz / 2.0, sx / 2.0, sy, sz / 2.0]],
+            "boxes" => self.boxes.clone(),
+            _ => Vec::new(),
+        }
+    }
+}
+
+/// A catalogue entry the client uses: GLB path and local collision boxes.
+#[derive(Debug, Clone, Default)]
+pub struct CatalogItem {
+    pub path: String,
+    pub boxes: Vec<[f32; 6]>,
+}
+
+/// `ps-mapgen::props::place_box`: rotates a local box by a multiple of 90 degrees
+/// about +Y (`Quat::from_rotation_y`) and moves it to `pos`. `None` for other angles.
+pub fn place_box(b: [f32; 6], pos: [f32; 3], yaw: f32) -> Option<(Vec3, Vec3)> {
+    let quarter = (yaw / 90.0).round();
+    if (yaw - quarter * 90.0).abs() > 1e-3 {
+        return None;
+    }
+    let rot = |x: f32, z: f32| match (quarter as i32).rem_euclid(4) {
+        0 => (x, z),
+        1 => (z, -x),
+        2 => (-x, -z),
+        _ => (-z, x),
+    };
+    let (ax, az) = rot(b[0], b[2]);
+    let (bx, bz) = rot(b[3], b[5]);
+    Some((
+        Vec3::new(ax.min(bx) + pos[0], b[1] + pos[1], az.min(bz) + pos[2]),
+        Vec3::new(ax.max(bx) + pos[0], b[4] + pos[1], az.max(bz) + pos[2]),
+    ))
 }
 
 /// Reads `maps/dressing/<map>.ron`; `None` when absent or invalid (the latter is logged).
@@ -114,8 +187,9 @@ pub fn load_dressing(dir: &Path, map: &str) -> Option<MapDressing> {
     }
 }
 
-/// Reads `catalog/assets.toml`: asset id to path relative to the content folder.
-pub fn load_catalog(dir: &Path) -> HashMap<String, String> {
+/// Reads `catalog/assets.toml`: asset id to path (relative to the content folder)
+/// and collision boxes.
+pub fn load_catalog(dir: &Path) -> HashMap<String, CatalogItem> {
     let Ok(text) = std::fs::read_to_string(dir.join("catalog").join("assets.toml")) else {
         return HashMap::new();
     };
@@ -127,7 +201,16 @@ pub fn load_catalog(dir: &Path) -> HashMap<String, String> {
             .filter(|a| {
                 a.path.ends_with(".glb") && !a.path.contains("..") && !a.path.starts_with('/')
             })
-            .map(|a| (a.id, a.path))
+            .map(|a| {
+                let boxes = a.local_boxes();
+                (
+                    a.id,
+                    CatalogItem {
+                        path: a.path,
+                        boxes,
+                    },
+                )
+            })
             .collect(),
         Err(e) => {
             warn!("catalog/assets.toml ignoré : {e}");
@@ -139,7 +222,7 @@ pub fn load_catalog(dir: &Path) -> HashMap<String, String> {
 /// Dressings, catalogue and one scene handle per asset.
 #[derive(Resource, Default)]
 pub struct Dressings {
-    catalog: Option<HashMap<String, String>>,
+    catalog: Option<HashMap<String, CatalogItem>>,
     maps: HashMap<String, Option<MapDressing>>,
     scenes: HashMap<String, Handle<WorldAsset>>,
     /// Last map whose assets were requested by [`preload`].
@@ -171,11 +254,11 @@ impl Dressings {
             return Some(h.clone());
         }
         let catalog = self.catalog.get_or_insert_with(|| load_catalog(dir));
-        let Some(path) = catalog.get(id) else {
+        let Some(item) = catalog.get(id) else {
             warn!("habillage : asset inconnu du catalogue : {id}");
             return None;
         };
-        let source = AssetPath::from(format!("{SOURCE}://{path}"));
+        let source = AssetPath::from(format!("{SOURCE}://{}", item.path));
         let h = assets.load(GltfAssetLabel::Scene(0).from_asset(source));
         self.scenes.insert(id.to_string(), h.clone());
         Some(h)
@@ -189,19 +272,38 @@ impl Dressings {
     }
 }
 
-/// Spawns the props of `map`. Returns the lighting to apply, if any.
+/// What [`spawn_props`] hands to `world::spawn_map`.
+#[derive(Debug, Clone, Default)]
+pub struct Dressed {
+    pub lighting: Lighting,
+    /// World boxes (game units) of the collision brushes of the spawned props.
+    pub covered: Vec<(Vec3, Vec3)>,
+}
+
+/// Spawns the props of `map`. Returns the lighting to apply and the brushes they cover.
 pub fn spawn_props(
     commands: &mut Commands,
     dressings: &mut Dressings,
     dir: &Path,
     assets: &AssetServer,
     map: &str,
-) -> Option<Lighting> {
+) -> Option<Dressed> {
     let d = dressings.dressing(dir, map)?.clone();
+    let mut covered = Vec::new();
     for p in &d.props {
         let Some(h) = dressings.scene(dir, &p.asset, assets) else {
             continue;
         };
+        // Brushes are only hidden for unscaled props: that is what ps-mapgen writes.
+        if (p.scale - 1.0).abs() < 1e-3
+            && let Some(item) = dressings.catalog.as_ref().and_then(|c| c.get(&p.asset))
+        {
+            covered.extend(
+                item.boxes
+                    .iter()
+                    .filter_map(|&b| place_box(b, p.pos, p.yaw)),
+            );
+        }
         // GLB files are in game units (inches), pivot at the bottom centre.
         commands.spawn((
             WorldAssetRoot(h),
@@ -213,7 +315,37 @@ pub fn spawn_props(
             MapEntity,
         ));
     }
-    Some(d.lighting)
+    if let Some(a) = &d.ambience
+        && let Some(path) = a.safe_path()
+    {
+        let h: Handle<bevy::audio::AudioSource> =
+            assets.load(AssetPath::from(format!("{SOURCE}://{path}")));
+        commands.spawn((
+            AudioPlayer(h),
+            // Starts silent: `update_ambience` applies the player's volume on the next frame.
+            PlaybackSettings::LOOP.with_volume(bevy::audio::Volume::Linear(0.0)),
+            MapAmbience(a.volume.clamp(0.0, 1.0)),
+            MapEntity,
+        ));
+    }
+    Some(Dressed {
+        lighting: d.lighting,
+        covered,
+    })
+}
+
+/// Keeps the map ambience at its gain times the player's game volume (mute included).
+pub fn update_ambience(
+    sounds: Option<Res<crate::audio::Sounds>>,
+    mut sinks: Query<(&MapAmbience, &mut AudioSink)>,
+) {
+    let Some(sounds) = sounds else {
+        return;
+    };
+    let g = sounds.mix.gain(crate::audio::Category::Game);
+    for (a, mut sink) in &mut sinks {
+        sink.set_volume(bevy::audio::Volume::Linear(a.0 * g));
+    }
 }
 
 /// While the menu shows a map, loads its assets in the background.
@@ -420,5 +552,77 @@ mod tests {
         assert_eq!(c.len(), 1);
         assert!(c.contains_key("a"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn catalog_collision_boxes_follow_ps_mapgen() {
+        let dir = std::env::temp_dir().join(format!("ps-cat-boxes-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("catalog")).unwrap();
+        std::fs::write(
+            dir.join("catalog/assets.toml"),
+            "[[asset]]
+id=\"box\"
+path=\"a.glb\"
+size=[64, 48, 32]
+collision=\"box\"
+             [[asset]]
+id=\"two\"
+path=\"b.glb\"
+size=[1, 1, 1]
+collision=\"boxes\"
+boxes=[[0, 0, 0, 1, 2, 3], [1, 0, 0, 2, 2, 3]]
+             [[asset]]
+id=\"deco\"
+path=\"c.glb\"
+size=[9, 9, 9]
+collision=\"none\"
+",
+        )
+        .unwrap();
+        let c = load_catalog(&dir);
+        assert_eq!(c["box"].boxes, vec![[-32.0, 0.0, -16.0, 32.0, 48.0, 16.0]]);
+        assert_eq!(c["two"].boxes.len(), 2);
+        assert!(c["deco"].boxes.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn ambience_is_optional_and_stays_inside_the_content() {
+        let d: MapDressing = ron::from_str(
+            "(map: \"m\", ambience: Some((sound: \"assets/audio/a.wav\", volume: 0.5)))",
+        )
+        .unwrap();
+        let a = d.ambience.unwrap();
+        assert_eq!((a.safe_path(), a.volume), (Some("assets/audio/a.wav"), 0.5));
+        assert!(
+            ron::from_str::<MapDressing>("(map: \"m\")")
+                .unwrap()
+                .ambience
+                .is_none()
+        );
+        for bad in ["../a.wav", "/a.wav", "assets/a.ogg"] {
+            let a = Ambience {
+                sound: bad.into(),
+                volume: 1.0,
+            };
+            assert!(a.safe_path().is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn placed_boxes_turn_a_quarter_about_y() {
+        let b = [-32.0, 0.0, -16.0, 32.0, 48.0, 16.0];
+        let (min, max) = place_box(b, [100.0, 10.0, 0.0], 0.0).unwrap();
+        assert_eq!(
+            (min, max),
+            (Vec3::new(68.0, 10.0, -16.0), Vec3::new(132.0, 58.0, 16.0))
+        );
+        // 90 degrees: the long side lies along Z.
+        let (min, max) = place_box(b, [0.0, 0.0, 0.0], 90.0).unwrap();
+        assert_eq!(
+            (min, max),
+            (Vec3::new(-16.0, 0.0, -32.0), Vec3::new(16.0, 48.0, 32.0))
+        );
+        assert!(place_box(b, [0.0; 3], 45.0).is_none());
     }
 }

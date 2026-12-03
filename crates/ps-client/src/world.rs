@@ -33,6 +33,8 @@ struct MeshBuilder {
     checker: bool,
     pos: Vec<[f32; 3]>,
     normal: Vec<[f32; 3]>,
+    /// Tangent along +U, w = handedness of +V (what MikkTSpace gives a planar face).
+    tangent: Vec<[f32; 4]>,
     color: Vec<[f32; 4]>,
     uv: Vec<[f32; 2]>,
     idx: Vec<u32>,
@@ -45,6 +47,7 @@ impl MeshBuilder {
             checker,
             pos: Vec::new(),
             normal: Vec::new(),
+            tangent: Vec::new(),
             color: Vec::new(),
             uv: Vec::new(),
             idx: Vec::new(),
@@ -63,16 +66,20 @@ impl MeshBuilder {
         if flip {
             n = -n;
         }
+        // Planar projection of the UVs: (U axis, V axis) of the face.
+        let (du, dv) = if n.y.abs() > 0.7 {
+            (Vec3::X, Vec3::Z)
+        } else if n.x.abs() > 0.7 {
+            (Vec3::Z, Vec3::NEG_Y)
+        } else {
+            (Vec3::X, Vec3::NEG_Y)
+        };
+        let t = (du - n * n.dot(du)).normalize_or_zero();
+        let w = if n.cross(t).dot(dv) < 0.0 { -1.0 } else { 1.0 };
         // Light per-face shading; the texture (or the checker) makes distances read.
         let base = self.pos.len() as u32;
         for p in pts {
-            let (u, v) = if n.y.abs() > 0.7 {
-                (p.x, p.z)
-            } else if n.x.abs() > 0.7 {
-                (p.z, -p.y)
-            } else {
-                (p.x, -p.y)
-            };
+            let (u, v) = (p.dot(du), p.dot(dv));
             let checker =
                 if !self.checker || ((u / 64.0).floor() + (v / 64.0).floor()) as i64 % 2 == 0 {
                     1.0
@@ -89,6 +96,7 @@ impl MeshBuilder {
             let s = shade * checker * grad;
             self.pos.push((*p * SCALE).to_array());
             self.normal.push(n.to_array());
+            self.tangent.push([t.x, t.y, t.z, w]);
             self.color.push([s, s, s, 1.0]);
             self.uv.push([u / self.tile, v / self.tile]);
         }
@@ -212,10 +220,18 @@ impl MeshBuilder {
         )
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, self.pos)
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, self.normal)
+        .with_inserted_attribute(Mesh::ATTRIBUTE_TANGENT, self.tangent)
         .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, self.uv)
         .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, self.color)
         .with_inserted_indices(Indices::U32(self.idx))
     }
+}
+
+/// Whether the box `min..max` is the collision brush of a placed prop (same box to 0.01 u).
+fn is_covered(covered: &[(Vec3, Vec3)], min: Vec3, max: Vec3) -> bool {
+    covered
+        .iter()
+        .any(|(a, b)| a.abs_diff_eq(min, 0.01) && b.abs_diff_eq(max, 0.01))
 }
 
 pub fn spawn_map(
@@ -225,16 +241,19 @@ pub fn spawn_map(
     def: &MapDef,
     mats: &MaterialTable,
     textures: &SurfaceTextures,
-    lighting: Option<&crate::dressing::Lighting>,
+    dressed: Option<&crate::dressing::Dressed>,
     ambient: &mut bevy::light::GlobalAmbientLight,
 ) {
     let mut per_mat: BTreeMap<String, MeshBuilder> = BTreeMap::new();
     let builder = |mat: &str| match textures.0.get(mat) {
-        Some((_, tile)) => MeshBuilder::new(*tile, false),
+        Some(s) => MeshBuilder::new(s.tile, false),
         None => MeshBuilder::new(DEFAULT_TILE, true),
     };
+    let covered: &[(Vec3, Vec3)] = dressed.map_or(&[], |d| &d.covered);
     for b in &def.brushes {
         match b {
+            // A placed prop draws itself: its collision brushes stay invisible.
+            BrushDef::Box { min, max, .. } if is_covered(covered, *min, *max) => {}
             BrushDef::Box { min, max, mat, .. } => per_mat
                 .entry(mat.clone())
                 .or_insert_with(|| builder(mat))
@@ -260,6 +279,7 @@ pub fn spawn_map(
             .map(|id| mats.get(id).color)
             .unwrap_or([0.6, 0.6, 0.6]);
         let glass = name.contains("glass");
+        let surface = textures.0.get(name.as_str());
         let (tint, roughness, metallic) = surface_style(&name);
         let color = [color[0] * tint[0], color[1] * tint[1], color[2] * tint[2]];
         let material = StandardMaterial {
@@ -268,7 +288,8 @@ pub fn spawn_map(
             } else {
                 Color::linear_rgb(color[0], color[1], color[2])
             },
-            base_color_texture: textures.0.get(name.as_str()).map(|(t, _)| t.clone()),
+            base_color_texture: surface.map(|s| s.color.clone()),
+            normal_map_texture: surface.map(|s| s.normal.clone()),
             perceptual_roughness: if glass { 0.1 } else { roughness },
             metallic: if glass { 0.0 } else { metallic },
             alpha_mode: if glass {
@@ -331,7 +352,7 @@ pub fn spawn_map(
         );
     }
     // Lighting: a sun with readable shadows and a soft fill from the sky colour.
-    let l = lighting.cloned().unwrap_or_default();
+    let l = dressed.map(|d| d.lighting.clone()).unwrap_or_default();
     let centre = (def.bounds_min + def.bounds_max) * 0.5 * SCALE;
     let mut dir = Vec3::from_array(l.sun_dir).normalize_or(SUN_OFFSET.normalize());
     if dir.y < 0.1 {
@@ -406,6 +427,31 @@ mod tests {
             let n = Vec3::from_array(mb.normal[t[0] as usize]);
             // Counter-clockwise winding seen from outside = geometric normal along n.
             assert!((b - a).cross(c - a).dot(n) > 0.0, "triangle {t:?}");
+        }
+    }
+
+    #[test]
+    fn tangents_follow_the_uvs() {
+        // Normal maps need a unit tangent in the face plane, along +U, with the
+        // handedness MikkTSpace gives: cross(n, t) * w runs along +V.
+        let mut mb = MeshBuilder::new(DEFAULT_TILE, false);
+        mb.cuboid(Vec3::ZERO, Vec3::splat(10.0), 1.0);
+        for t in mb.idx.chunks(3) {
+            let [a, b, c] = [t[0], t[1], t[2]].map(|i| i as usize);
+            let n = Vec3::from_array(mb.normal[a]);
+            let [tx, ty, tz, w] = mb.tangent[a];
+            let tan = Vec3::new(tx, ty, tz);
+            assert!((tan.length() - 1.0).abs() < 1e-5 && tan.dot(n).abs() < 1e-5);
+            // Gradients of U and V over the triangle, in world space.
+            let p = [a, b, c].map(|i| Vec3::from_array(mb.pos[i]));
+            let uv = [a, b, c].map(|i| Vec2::from_array(mb.uv[i]));
+            let (e1, e2) = (p[1] - p[0], p[2] - p[0]);
+            let (d1, d2) = (uv[1] - uv[0], uv[2] - uv[0]);
+            let r = 1.0 / (d1.x * d2.y - d2.x * d1.y);
+            let du = (e1 * d2.y - e2 * d1.y) * r;
+            let dv = (e2 * d1.x - e1 * d2.x) * r;
+            assert!(du.normalize().dot(tan) > 0.99, "triangle {t:?}");
+            assert!(n.cross(tan).dot(dv) * w > 0.0, "triangle {t:?}");
         }
     }
 }

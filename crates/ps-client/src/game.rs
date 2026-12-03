@@ -65,6 +65,9 @@ pub struct Hud {
     pub notices: Vec<(String, f64)>,
     pub hit_marker: f64,
     pub hit_head: bool,
+    /// Last kill by the local player and whether it was a headshot.
+    pub kill_marker: f64,
+    pub kill_head: bool,
     pub damage_from: Vec<(Vec3, f64)>,
     pub flash_until: f64,
     pub flash_full_until: f64,
@@ -79,7 +82,49 @@ pub struct Hud {
     /// World-space eye and view used this frame (for labels and the inspector).
     pub eye: Vec3,
     pub view: ViewAngles,
-    pub last_shot_kick: f64,
+    /// Recoil of the first-person weapon (cosmetic).
+    pub kick: ViewKick,
+}
+
+/// Recoil of the first-person weapon: a damped spring that every shot pushes
+/// (back, muzzle up, a little sideways). A spray builds a steady, smooth offset
+/// with a soft pulse per shot instead of a snap back and forth.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ViewKick {
+    /// Offset: x = back (m), y = pitch up (°), z = yaw (°).
+    x: Vec3,
+    v: Vec3,
+    t: f64,
+    shots: u32,
+}
+
+impl ViewKick {
+    /// Stiffness (1/s²) and damping (1/s): under critical, so the weapon
+    /// shakes a little around its rest during a spray, then settles.
+    const K: f32 = 170.0;
+    const C: f32 = 15.0;
+
+    /// One shot; `power` scales the push (pistol 1, rifle 0.8, sniper 2).
+    pub fn shot(&mut self, power: f32) {
+        self.shots = self.shots.wrapping_add(1);
+        // Deterministic side wobble, alternating with a little variation.
+        let h = self.shots.wrapping_mul(0x9E37_79B9) >> 16;
+        let side = (h & 0xff) as f32 / 255.0 * 2.0 - 1.0;
+        self.v += Vec3::new(1.0, 140.0, 80.0 * side) * power;
+    }
+
+    /// Advances to `now` and returns the offset.
+    pub fn step(&mut self, now: f64) -> Vec3 {
+        let mut dt = (now - self.t).clamp(0.0, 0.1) as f32;
+        self.t = now;
+        while dt > 0.0 {
+            let h = dt.min(1.0 / 240.0);
+            self.v += (-Self::K * self.x - Self::C * self.v) * h;
+            self.x += self.v * h;
+            dt -= h;
+        }
+        self.x
+    }
 }
 
 impl Hud {
@@ -423,7 +468,7 @@ pub fn sync_map(
     if let Some((name, _)) = wanted {
         let level = net.session.as_ref().and_then(|s| s.client.level.clone());
         if let Some(level) = level {
-            let lighting = crate::dressing::spawn_props(
+            let dressed = crate::dressing::spawn_props(
                 &mut commands,
                 &mut dressings,
                 &content.0,
@@ -437,7 +482,7 @@ pub fn sync_map(
                 &level.def,
                 &data.0.materials,
                 &textures,
-                lighting.as_ref(),
+                dressed.as_ref(),
                 &mut ambient,
             );
             scene.map = Some(name);
@@ -475,9 +520,11 @@ pub fn update_scene(
     clock: Res<Clock>,
     mut feed: ResMut<CharacterFeed>,
     mut transforms: Query<(&mut Transform, &mut Visibility), Without<MainCam>>,
+    mut rag_world: ResMut<crate::character::RagdollWorld>,
 ) {
     let now = clock.now();
     feed.players.clear();
+    rag_world.0 = net.session.as_ref().and_then(|s| s.client.level.clone());
     let blasts: Vec<(Vec3, f64)> = net
         .session
         .as_mut()
@@ -877,11 +924,17 @@ pub fn camera(
         let o = settings.viewmodel_offset;
         let speed = c.mv.velocity.length().min(260.0) / 260.0;
         let bob = (now * 9.0).sin() as f32 * 0.006 * speed;
-        let kick = ((hud.last_shot_kick - now).max(-0.08) + 0.08).max(0.0) as f32 * 0.4;
+        let kick = hud.kick.step(now);
         vt.translation = Vec3::new(
             0.06 + o[0] * 0.006,
             -0.055 + o[1] * 0.006 + bob,
-            -0.16 + o[2] * 0.006 + kick * 0.6,
+            -0.16 + o[2] * 0.006 + kick.x,
+        );
+        vt.rotation = Quat::from_euler(
+            EulerRot::YXZ,
+            kick.z.to_radians(),
+            kick.y.to_radians(),
+            (kick.z * 1.5).to_radians(),
         );
     }
 }
@@ -924,12 +977,14 @@ fn forward_character_events(evs: &[GameEvent], feed: &mut CharacterFeed) {
                 victim,
                 group,
                 from,
+                amount,
                 ..
             } => (
                 victim.0,
                 CharEvent::Hit {
                     from: *from,
                     head: *group == Some(HitGroup::Head),
+                    damage: f32::from(*amount),
                 },
             ),
             GameEvent::Footstep { player, .. } => (player.0, CharEvent::Footstep),
@@ -983,7 +1038,12 @@ pub fn events(
                 };
                 if Some(*shooter) == me {
                     sounds.play(&mut commands, sfx, 0.7);
-                    hud.last_shot_kick = now + 0.0;
+                    hud.kick.shot(match kind {
+                        Some(WeaponKind::Knife) => 0.0,
+                        Some(WeaponKind::Pistol) => 1.0,
+                        Some(WeaponKind::SniperLight | WeaponKind::SniperHeavy) => 2.0,
+                        _ => 0.8,
+                    });
                 } else {
                     sounds.play_at(&mut commands, sfx, *origin, ear, 3500.0, 1.0);
                 }
@@ -1037,11 +1097,11 @@ pub fn events(
                 if *attacker == me && me.is_some() && Some(*victim) != me {
                     hud.hit_marker = now;
                     hud.hit_head = *group == Some(HitGroup::Head);
-                    sounds.play(
-                        &mut commands,
-                        if hud.hit_head { Sfx::HitHead } else { Sfx::Hit },
-                        0.8,
-                    );
+                    if hud.hit_head {
+                        sounds.play(&mut commands, Sfx::HitHead, 1.0);
+                    } else {
+                        sounds.play(&mut commands, Sfx::Hit, 0.8);
+                    }
                 }
                 if Some(*victim) == me {
                     hud.damage_from.push((*from, now));
@@ -1061,7 +1121,10 @@ pub fn events(
                     .unwrap_or_else(|| ("".into(), Team::Spectator));
                 let mine = *killer == me && me.is_some() || Some(*victim) == me;
                 if *killer == me && me.is_some() && Some(*victim) != me {
-                    sounds.play(&mut commands, Sfx::Kill, 0.8);
+                    hud.kill_marker = now;
+                    hud.kill_head = *headshot;
+                    let sfx = if *headshot { Sfx::KillHead } else { Sfx::Kill };
+                    sounds.play(&mut commands, sfx, 0.9);
                 }
                 hud.kills.push(Kill {
                     killer: kn,
@@ -1237,5 +1300,50 @@ pub fn autosave_audio(
     {
         settings.save();
         *dirty_since = None;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Offsets of a 10-shot spray (600 rounds/min) sampled at 144 FPS for 1.5 s.
+    fn spray() -> Vec<Vec3> {
+        let mut k = ViewKick::default();
+        let mut out = Vec::new();
+        let mut next = 0.0;
+        let mut shots = 0;
+        for f in 0..216 {
+            let now = f as f64 / 144.0;
+            if shots < 10 && now >= next {
+                k.shot(0.8);
+                shots += 1;
+                next += 0.1;
+            }
+            out.push(k.step(now));
+        }
+        out
+    }
+
+    #[test]
+    fn spray_recoil_is_smooth_and_bounded() {
+        let s = spray();
+        for w in s.windows(2) {
+            // No snap: at most 6 mm and 1° per frame.
+            let d = (w[1] - w[0]).abs();
+            assert!(d.x < 0.006 && d.y < 1.0 && d.z < 1.0, "jump {d:?}");
+        }
+        let max = s.iter().fold(Vec3::ZERO, |m, v| m.max(v.abs()));
+        assert!(
+            max.x < 0.06 && max.y < 9.0 && max.z < 6.0,
+            "too strong {max:?}"
+        );
+        assert!(max.y > 2.0 && max.z > 0.5, "too weak {max:?}");
+    }
+
+    #[test]
+    fn recoil_settles_after_the_spray() {
+        let last = *spray().last().unwrap();
+        assert!(last.abs().max_element() < 0.1, "still kicked {last:?}");
     }
 }

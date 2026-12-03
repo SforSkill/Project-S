@@ -2,6 +2,7 @@
 //! writes a JSON report, then quits. Used to check a build end to end on a real
 //! GPU and window (`docs/client.md`, « Autotest »).
 
+use crate::character::glb::{GlbChar, GlbChars};
 use crate::game::{Hud, Screen};
 use crate::net::{Clock, GameDataRes, LocalGame, Net};
 use crate::settings::Settings;
@@ -26,7 +27,33 @@ pub struct AutoTest {
     max_remote: usize,
     events: u64,
     done: bool,
+    /// `--scenario ragdoll`: kill one bot and film its fall.
+    ragdoll: Option<RagdollRun>,
 }
+
+/// Ragdoll scenario state: the target, when it died, and what was recorded.
+#[derive(Default)]
+struct RagdollRun {
+    target: Option<u8>,
+    alive_shot: bool,
+    killed_at: Option<f64>,
+    /// Where the shooter's eye was when the target died (game units).
+    shooter: Vec3,
+    /// Body facing at the alive shot: dot(body forward, direction to the shooter).
+    facing: Option<f32>,
+    shots: usize,
+    /// The dead body (it stays on the ground after the respawn).
+    corpse: Option<Entity>,
+    samples: Vec<serde_json::Value>,
+}
+
+/// Seconds after the death: screenshots of the fall.
+const RAG_SHOTS: [(f64, &str); 4] = [
+    (0.1, "ragdoll-1-impact.png"),
+    (0.5, "ragdoll-2-vol.png"),
+    (1.5, "ragdoll-3-chute.png"),
+    (4.0, "ragdoll-4-au-sol.png"),
+];
 
 const SHOTS: [(f64, &str); 3] = [
     (5.0, "autotest-1-jeu.png"),
@@ -70,6 +97,7 @@ impl AutoTest {
             max_remote: 0,
             events: 0,
             done: false,
+            ragdoll: (get("--scenario").as_deref() == Some("ragdoll")).then(RagdollRun::default),
         })
     }
 }
@@ -85,6 +113,8 @@ pub fn run(
     mut hud: ResMut<Hud>,
     time: Res<Time>,
     mut exit: MessageWriter<AppExit>,
+    glb_ids: Res<GlbChars>,
+    bodies: Query<(&GlbChar, &Transform)>,
 ) {
     let Some(mut at) = at else { return };
     if at.done {
@@ -113,6 +143,101 @@ pub fn run(
         exit.write(AppExit::error());
         return;
     };
+    if s.client.in_game() && at.ragdoll.is_some() {
+        let remotes = s.client.remote_players(now);
+        at.max_remote = at.max_remote.max(remotes.len());
+        let me = s.client.me();
+        let eye = hud.eye;
+        let out = at.out.clone();
+        let rag = at.ragdoll.as_mut().expect("checked");
+        if rag.target.is_none() {
+            rag.target = remotes
+                .iter()
+                .filter(|r| Some(r.id) != me && r.alive())
+                .min_by(|a, b| a.origin.distance(eye).total_cmp(&b.origin.distance(eye)))
+                .map(|r| r.id);
+        }
+        let target = rag
+            .target
+            .and_then(|id| remotes.iter().find(|r| r.id == id));
+        let body = rag
+            .corpse
+            .or_else(|| rag.target.and_then(|id| glb_ids.get(id)))
+            .and_then(|e| bodies.get(e).ok());
+        let mut b = 0u32;
+        let aim = match (target, rag.killed_at) {
+            (Some(r), None) if r.alive() => {
+                let ready = body.is_some_and(|(c, _)| c.shown());
+                // Body facing, checked once the GLB body is drawn: it must look
+                // where the bot looks (its view yaw).
+                if ready && rag.facing.is_none() {
+                    let fwd = body.map(|(_, t)| t.rotation * Vec3::Z).unwrap_or(Vec3::Z);
+                    let view = ps_sim_core::math::angles_to_forward(0.0, r.yaw);
+                    rag.facing = Some(fwd.dot(view));
+                }
+                if ready && !rag.alive_shot && t > 4.0 {
+                    rag.alive_shot = true;
+                    commands
+                        .spawn(Screenshot::primary_window())
+                        .observe(save_to_disk(out.join("ragdoll-0-vivant.png")));
+                } else if rag.alive_shot && t > 4.5 && ((t * 6.0) as u64).is_multiple_of(2) {
+                    // Taps (recoil resets between them).
+                    b |= Buttons::ATTACK;
+                }
+                Some(r.origin + Vec3::Y * 52.0)
+            }
+            (Some(r), None) => {
+                rag.killed_at = Some(t);
+                rag.corpse = rag.target.and_then(|id| glb_ids.get(id));
+                rag.shooter = eye;
+                Some(r.origin + Vec3::Y * 20.0)
+            }
+            (_, Some(_)) => body
+                .and_then(|(c, _)| c.ragdoll())
+                .map(|p| p.pelvis)
+                .or(target.map(|r| r.origin)),
+            (None, None) => None,
+        };
+        if let Some(killed) = rag.killed_at {
+            let since = t - killed;
+            if let Some(p) = body.and_then(|(c, _)| c.ragdoll()) {
+                rag.samples.push(serde_json::json!({
+                    "t": since,
+                    "age": p.age,
+                    "pelvis": [p.pelvis.x, p.pelvis.y, p.pelvis.z],
+                    "head_y": p.head.y,
+                    "lowest_y": p.lowest,
+                    "asleep": p.asleep,
+                }));
+            }
+            if rag.shots < RAG_SHOTS.len() && since >= RAG_SHOTS[rag.shots].0 {
+                commands
+                    .spawn(Screenshot::primary_window())
+                    .observe(save_to_disk(out.join(RAG_SHOTS[rag.shots].1)));
+                rag.shots += 1;
+            }
+        }
+        s.timeline.set_buttons(now, Buttons(b));
+        if let Some(a) = aim {
+            let mut v = ps_sim_core::math::forward_to_angles(a - eye);
+            // Stay on target while the body falls (no recoil chase after the kill).
+            v.pitch = v.pitch.clamp(-60.0, 60.0);
+            s.timeline.set_view(now, v);
+        }
+        let finished = rag.shots == RAG_SHOTS.len() && rag.killed_at.is_some_and(|k| t - k > 4.5);
+        if finished || t >= at.seconds {
+            at.done = true;
+            let ok = finished;
+            write_report(&at, Some(&s.client), if ok { "ok" } else { "bot non tué" });
+            net.disconnect(now);
+            exit.write(if ok {
+                AppExit::Success
+            } else {
+                AppExit::error()
+            });
+        }
+        return;
+    }
     if s.client.in_game() {
         at.max_remote = at.max_remote.max(s.client.remote_players(now).len());
         // Scripted input: strafe left/right with counter-strafe stops, turn, shoot in bursts.
@@ -205,6 +330,14 @@ fn write_report(at: &AutoTest, c: Option<&ps_netclient::NetClient>, status: &str
             "shots_inspected": c.map(|c| c.shots.len()).unwrap_or(0),
         },
         "screenshots": SHOTS.iter().take(at.shots_taken).map(|s| s.1).collect::<Vec<_>>(),
+        "ragdoll": at.ragdoll.as_ref().map(|r| serde_json::json!({
+            "target": r.target,
+            "killed_at": r.killed_at,
+            "shooter": [r.shooter.x, r.shooter.y, r.shooter.z],
+            "facing_dot": r.facing,
+            "screenshots": RAG_SHOTS.iter().take(r.shots).map(|s| s.1).collect::<Vec<_>>(),
+            "samples": r.samples,
+        })),
     });
     let path = at.out.join("autotest-report.json");
     match std::fs::write(

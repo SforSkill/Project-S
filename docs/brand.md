@@ -49,8 +49,11 @@ accent Améthyste, données en Acier, angles droits, aucune ombre. Les polices s
 `assets/fonts/` (OFL). L'écran d'accueil a un rail à gauche (monogramme, titre, règle de ticks,
 navigation) ; l'action principale est un bouton Améthyste aux coins coupés à 45°.
 
-Les textures de la carte (`assets/textures/`, sources CC0 dans `SOURCES.md`) suivent la même
-règle d'aplats mats : luminance seule, postérisée, faible contraste, teinte donnée par le matériau.
+Les textures de la carte (`assets/textures/`, sources CC0 dans `SOURCES.md`) sont, elles,
+réalistes : photo au contraste naturel, à moitié désaturée, avec son relief (carte de normales),
+la teinte restant donnée par le matériau du contenu. Les sons du monde (tirs d'armes réelles,
+pas, explosion, rechargement, couteau) sont des enregistrements CC0 (`assets/sounds/`) ; les
+retours de jeu et l'interface restent synthétisés « liquides ».
 Les armes (`assets/weapons/`, CC0 Quaternius) sont des modèles low-poly en couleurs unies,
 ramenées à la palette gris acier mate du moteur ; le ciel (`assets/sky/`, CC0 Poly Haven) est
 adouci et désaturé pour rester calme derrière les aplats.

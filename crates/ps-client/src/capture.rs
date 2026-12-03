@@ -29,7 +29,7 @@ pub struct MapShot {
     pub cams: Vec<[f32; 5]>,
     pub out: PathBuf,
     pub size: (u32, u32),
-    /// Demo characters (`--char x,y,z,yaw,vfwd,vright,hold,team[,flags]`).
+    /// Demo characters (`--char x,y,z,yaw,vfwd,vright,hold,team[,flags[,weapon]]`).
     pub chars: Vec<DemoChar>,
     phase: Phase,
     frames: u32,
@@ -46,6 +46,8 @@ pub struct DemoChar {
     pub palette: PaletteId,
     /// `c` crouched, `a` airborne, `d` dead, `f` firing, `w` planting, `t` throw, `s` switch.
     pub flags: String,
+    /// Weapon id of `configs/weapons.toml` (e.g. `rifle`), to show its own model.
+    pub weapon: Option<String>,
 }
 
 #[derive(PartialEq)]
@@ -94,9 +96,9 @@ fn value(args: &[String], key: &str) -> Option<String> {
         .cloned()
 }
 
-/// `x,y,z,yaw,vfwd,vright,hold,team[,flags]`; hold: empty|pistol|rifle|sniper|knife|grenade|bomb,
+/// `x,y,z,yaw,vfwd,vright,hold,team[,flags[,weapon]]`; hold: empty|pistol|rifle|sniper|knife|grenade|bomb,
 /// flags: `c` crouched, `a` airborne, `d` dead, `f` firing, `w` planting, `t` throw, `s` switch, `i` inspect;
-/// team: red|blue.
+/// team: red|blue; weapon: id of `configs/weapons.toml` (`rifle`, `flash`…) for its own model.
 fn parse_char(s: &str) -> Option<DemoChar> {
     let p: Vec<&str> = s.split(',').map(str::trim).collect();
     if p.len() < 8 {
@@ -125,6 +127,7 @@ fn parse_char(s: &str) -> Option<DemoChar> {
         hold,
         palette,
         flags: p.get(8).unwrap_or(&"").to_string(),
+        weapon: p.get(9).filter(|w| !w.is_empty()).map(|w| w.to_string()),
     })
 }
 
@@ -170,7 +173,7 @@ pub fn run(
             if s.cams.is_empty() {
                 s.cams.push(overview(def));
             }
-            let lighting = crate::dressing::spawn_props(
+            let dressed = crate::dressing::spawn_props(
                 &mut commands,
                 &mut dressings,
                 &content.0,
@@ -184,7 +187,7 @@ pub fn run(
                 def,
                 &data.0.materials,
                 &textures,
-                lighting.as_ref(),
+                dressed.as_ref(),
                 &mut ambient,
             );
             if let Some(g) = &glb {
@@ -197,6 +200,11 @@ pub fn run(
                         alive: !c.flags.contains('d'),
                         hold: c.hold,
                         working: c.flags.contains('w'),
+                        weapon_key: c
+                            .weapon
+                            .as_deref()
+                            .and_then(|w| data.0.catalog.by_name(w))
+                            .map_or(u16::MAX, |w| w.0 as u16),
                         ..default()
                     };
                     ch.fire = c.flags.contains('f');

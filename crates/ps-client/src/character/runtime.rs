@@ -77,6 +77,8 @@ pub enum CharEvent {
     Hit {
         from: Vec3,
         head: bool,
+        /// Damage dealt (health + armour), drives the death ragdoll impulse.
+        damage: f32,
     },
     Footstep,
     Land,
@@ -119,6 +121,10 @@ pub struct CharacterAssets {
     /// Sampled clips (landing, hit, death) of the content, if present.
     bank: Option<Arc<ClipBank>>,
     weapon_mat: Handle<StandardMaterial>,
+    /// Textured GLB weapons of the content, by weapon index (`weapon_glb`).
+    glb_weapons: HashMap<u16, super::weapon_glb::GlbWeapon>,
+    /// Invisible mesh of a weapon entity while its GLB model stands in for it.
+    blank: Handle<Mesh>,
     /// Triangle counts per LOD (debug panel).
     pub triangles: [usize; 3],
 }
@@ -129,6 +135,33 @@ impl CharacterAssets {
         self.weapons
             .get(&h)
             .map(|m| (m.clone(), self.weapon_mat.clone()))
+    }
+
+    /// Keeps the GLB model of the held weapon under `weapon` (see
+    /// `weapon_glb::sync`); returns whether it stands in for the solid mesh.
+    pub fn sync_glb_weapon(
+        &self,
+        commands: &mut Commands,
+        weapon: Entity,
+        current: &mut Option<(u16, Entity)>,
+        key: u16,
+        hold: Hold,
+        first_person: bool,
+    ) -> bool {
+        super::weapon_glb::sync(
+            commands,
+            &self.glb_weapons,
+            weapon,
+            current,
+            key,
+            hold,
+            first_person,
+        )
+    }
+
+    /// Invisible mesh for a weapon entity covered by a GLB model.
+    pub fn blank(&self) -> Handle<Mesh> {
+        self.blank.clone()
     }
 }
 
@@ -149,7 +182,13 @@ pub fn setup_assets(
     mut bindposes: ResMut<Assets<SkinnedMeshInverseBindposes>>,
     mut mats: ResMut<Assets<StandardMaterial>>,
     content: Option<Res<crate::dressing::ContentDir>>,
+    data: Option<Res<crate::net::GameDataRes>>,
+    asset_server: Res<AssetServer>,
 ) {
+    let glb_weapons = match (&content, &data) {
+        (Some(c), Some(d)) => super::weapon_glb::load(&c.0, &d.0.catalog, &asset_server),
+        _ => HashMap::new(),
+    };
     let bank = content.and_then(|c| load_bank(&c.0));
     let lods = [Lod::High, Lod::Mid, Lod::Far].map(|l| mesh::humanoid(l, Parts::FullBody));
     let triangles = [0, 1, 2].map(|i| lods[i].triangle_count());
@@ -181,6 +220,8 @@ pub fn setup_assets(
             reflectance: 0.3,
             ..default()
         }),
+        glb_weapons,
+        blank: meshes.add(super::weapon_glb::blank_mesh()),
         triangles,
     });
 }
@@ -209,6 +250,8 @@ pub struct Character {
     weapon: Entity,
     first_person: bool,
     weapon_key: u16,
+    /// GLB model spawned under the weapon entity: weapon key and root.
+    glb_weapon: Option<(u16, Entity)>,
     reloading: bool,
     inspecting: bool,
     /// Has been seen alive since it was spawned (no melt for a body that
@@ -389,6 +432,7 @@ fn new_character(
         weapon: s.weapon,
         first_person: fp,
         weapon_key: u16::MAX,
+        glb_weapon: None,
         reloading: false,
         inspecting: false,
         seen_alive: false,
@@ -690,21 +734,27 @@ pub fn drive(
         // Events.
         for (_, ev) in events.iter().filter(|(id, _)| *id == ch.id) {
             match *ev {
-                CharEvent::Fire => ch.anim.trigger(match ch.hold {
-                    Hold::Knife => Action::Slash,
-                    Hold::Grenade => Action::Throw,
-                    _ => Action::Fire,
-                }),
-                CharEvent::Hit { from, head } if !fp => {
+                CharEvent::Fire => match ch.hold {
+                    Hold::Knife => ch.anim.trigger(Action::Slash),
+                    Hold::Grenade => ch.anim.trigger(Action::Throw),
+                    // First person: the gun recoil is the spring of the
+                    // viewmodel anchor (`game::ViewKick`); the engine's
+                    // per-shot jolt on top of it would shake in a spray.
+                    _ if fp => {}
+                    _ => ch.anim.trigger(Action::Fire),
+                },
+                CharEvent::Hit { from, head, .. } if !fp => {
                     let at = if head { Joint::Head } else { Joint::Chest };
                     let hit_m = root_t.transform_point(ch.anim.pose.get(at).pos);
                     let away = (hit_m - from * SCALE).normalize_or(Vec3::Y);
                     let push = Quat::from_rotation_y(-yaw.to_radians()) * away;
                     ch.anim.trigger(Action::Hit { push });
                     ch.flash = 1.0;
-                    for _ in 0..budget(style.0.splash, quality) {
+                    // A headshot bursts: three times the splash, faster.
+                    let (count, fast) = if head { (3, 1.5) } else { (1, 1.0) };
+                    for _ in 0..budget(style.0.splash, quality) * count {
                         let dir = ch.rng.spray(away, 0.55);
-                        let speed = ch.rng.range(1.2, 3.2);
+                        let speed = ch.rng.range(1.2, 3.2) * fast;
                         fx.emit(Emit {
                             pos: hit_m,
                             vel: dir * speed + Vec3::Y * 0.8,
@@ -811,7 +861,20 @@ pub fn drive(
             t.rotation = ch.anim.weapon.1;
         }
         if let Ok((mut v, mut m)) = weapons.get_mut(ch.weapon) {
-            let mesh = a.weapons.get(&ch.hold);
+            let shown = if alive { ch.hold } else { Hold::Empty };
+            let glb = a.sync_glb_weapon(
+                &mut commands,
+                ch.weapon,
+                &mut ch.glb_weapon,
+                ch.weapon_key,
+                shown,
+                fp,
+            );
+            let mesh = if glb {
+                Some(&a.blank)
+            } else {
+                a.weapons.get(&ch.hold)
+            };
             let wv = match mesh {
                 Some(h) if alive => {
                     if m.0 != *h {

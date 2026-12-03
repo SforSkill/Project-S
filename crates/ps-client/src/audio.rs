@@ -1,9 +1,13 @@
-//! Procedural sounds (no third-party audio asset): short PCM clips synthesised
-//! at start-up. World sounds are spatial (panning from the camera's
-//! `SpatialListener`) with a linear-power distance falloff over their range.
+//! Sounds: recordings for the world (real firearms, steps, landings, blast,
+//! reload, knife: CC0 clips cut by `tools/sounds.py`, list in
+//! `assets/sounds/SOURCES.md`, embedded in the binary) and short PCM clips
+//! synthesised at start-up for the rest (hit and kill feedback, bomb, grenades
+//! other than the HE, interface). World sounds are spatial (panning from the
+//! camera's `SpatialListener`) with a linear-power distance falloff over their
+//! range.
 //!
-//! Art direction: "liquid paint", like the characters (ADR 0005). Every sound is
-//! built from a few water-like layers, kept soft on the ear:
+//! Synthesised sounds follow the "liquid paint" direction (ADR 0005), built
+//! from a few water-like layers, kept soft on the ear:
 //! - `bubble`: a sine whose pitch rises as it decays (the resonance of an air
 //!   bubble in water); short = a drop, low = a "glug", high = a "plip";
 //! - `bubbles`: a random cloud of bubbles (gurgle, fizz, boiling);
@@ -14,6 +18,41 @@
 //! Each clip ends in `finish` (gentle `tanh` saturation, peak normalisation,
 //! fades), so no clip clips or clicks. Frequent sounds (steps, hits, shots)
 //! have several variants played in turn, so repeats do not sound mechanical.
+
+macro_rules! recorded {
+    ($($name:literal),+) => {
+        &[$(include_bytes!(concat!("../../../assets/sounds/", $name, ".wav")) as &[u8]),+]
+    };
+}
+
+/// Recorded variants (16-bit mono WAV, 44.1 kHz) replacing the synthesis.
+const RECORDED: &[(Sfx, &[&[u8]])] = &[
+    (
+        Sfx::ShotPistol,
+        recorded!("shot_pistol_0", "shot_pistol_1", "shot_pistol_2"),
+    ),
+    (
+        Sfx::ShotRifle,
+        recorded!("shot_rifle_0", "shot_rifle_1", "shot_rifle_2"),
+    ),
+    (Sfx::ShotSniper, recorded!("shot_sniper_0", "shot_sniper_1")),
+    (Sfx::Knife, recorded!("knife_0")),
+    (
+        Sfx::Footstep,
+        recorded!("footstep_0", "footstep_1", "footstep_2", "footstep_3"),
+    ),
+    (Sfx::Land, recorded!("land_0", "land_1")),
+    (Sfx::Explosion, recorded!("explosion_0")),
+    (Sfx::Reload, recorded!("reload_0")),
+];
+
+/// WAV clips of `s`: its recordings, else its synthesised variants.
+fn clips(s: Sfx) -> Vec<Vec<u8>> {
+    match RECORDED.iter().find(|(k, _)| *k == s) {
+        Some((_, wavs)) => wavs.iter().map(|w| w.to_vec()).collect(),
+        None => (0..variants(s)).map(|v| wav(&synth(s, v))).collect(),
+    }
+}
 
 use bevy::audio::{AudioPlayer, AudioSource, PlaybackSettings, Volume};
 use bevy::prelude::*;
@@ -31,6 +70,8 @@ pub enum Sfx {
     Hit,
     HitHead,
     Kill,
+    /// Kill by a headshot (in place of `Kill`).
+    KillHead,
     Explosion,
     Flash,
     SmokePop,
@@ -56,7 +97,9 @@ pub enum Category {
 impl Sfx {
     pub fn category(self) -> Category {
         match self {
-            Sfx::Click | Sfx::Beep | Sfx::Hit | Sfx::HitHead | Sfx::Kill => Category::Ui,
+            Sfx::Click | Sfx::Beep | Sfx::Hit | Sfx::HitHead | Sfx::Kill | Sfx::KillHead => {
+                Category::Ui
+            }
             _ => Category::Game,
         }
     }
@@ -92,7 +135,7 @@ impl Mix {
     }
 }
 
-const ALL: [Sfx; 18] = [
+const ALL: [Sfx; 19] = [
     Sfx::ShotPistol,
     Sfx::ShotRifle,
     Sfx::ShotSniper,
@@ -102,6 +145,7 @@ const ALL: [Sfx; 18] = [
     Sfx::Hit,
     Sfx::HitHead,
     Sfx::Kill,
+    Sfx::KillHead,
     Sfx::Explosion,
     Sfx::Flash,
     Sfx::SmokePop,
@@ -432,13 +476,22 @@ fn synth(s: Sfx, var: u32) -> Vec<f32> {
             layer(&mut o, &tick, 0.0, 0.3);
             finish(wet(o, 0.1, 0.15), 0.6)
         }
-        // Headshot: bright drop plus a glassy ping, unmistakable.
+        // Headshot: a struck helmet, hard metallic "dink" (inharmonic partials
+        // of a thin shell) over a dry crack: not a "liquid" sound on purpose,
+        // it must cut through a fight.
         Sfx::HitHead => {
-            layer(&mut o, &bubble(1300.0, 18.0, 0.09, 30.0), 0.0, 0.75);
-            layer(&mut o, &bubble(2600.0, 0.4, 0.3, 22.0), 0.004, 0.35);
-            let tick = noise_band(0.02, 5000.0, 3000.0, 0.5, Pass::Band, 0.0005, 160.0, seed);
-            layer(&mut o, &tick, 0.0, 0.25);
-            finish(wet(o, 0.22, 0.3), 0.7)
+            for (f, g, d) in [
+                (1870.0, 0.8, 18.0),
+                (3120.0, 0.65, 24.0),
+                (4630.0, 0.5, 32.0),
+                (6890.0, 0.35, 45.0),
+            ] {
+                layer(&mut o, &bubble(f, -0.05, 0.35, d), 0.0, g);
+            }
+            let crack = noise_band(0.03, 5200.0, 2600.0, 0.6, Pass::Band, 0.0003, 120.0, seed);
+            layer(&mut o, &crack, 0.0, 0.7);
+            layer(&mut o, &thump(320.0, 140.0, 0.08, 40.0), 0.0, 0.5);
+            finish(wet(o, 0.12, 0.25), 0.85)
         }
         // Two rising drops (D5 then A5) and a shimmer of fine bubbles.
         Sfx::Kill => {
@@ -446,6 +499,23 @@ fn synth(s: Sfx, var: u32) -> Vec<f32> {
             layer(&mut o, &bubble(880.0, 1.0, 0.22, 11.0), 0.085, 0.8);
             layer(&mut o, &bubbles(0.3, 6, 1500.0, 2700.0, seed), 0.1, 0.15);
             finish(wet(o, 0.3, 0.4), 0.7)
+        }
+        // Headshot kill: the "dink" ringing longer over a low crunch, then the
+        // two rising drops of a kill, so it reads at once as different.
+        Sfx::KillHead => {
+            layer(&mut o, &thump(180.0, 70.0, 0.18, 22.0), 0.0, 0.8);
+            let crunch = noise_band(0.08, 1800.0, 600.0, 0.7, Pass::Band, 0.0005, 45.0, seed);
+            layer(&mut o, &crunch, 0.0, 0.6);
+            for (f, g, d) in [
+                (1870.0, 0.7, 9.0),
+                (3120.0, 0.55, 12.0),
+                (4630.0, 0.4, 16.0),
+            ] {
+                layer(&mut o, &bubble(f, -0.03, 0.6, d), 0.0, g);
+            }
+            layer(&mut o, &bubble(587.0, 1.2, 0.13, 17.0), 0.12, 0.5);
+            layer(&mut o, &bubble(880.0, 1.0, 0.22, 11.0), 0.2, 0.6);
+            finish(wet(o, 0.25, 0.4), 0.85)
         }
         // Deep boom, rolling wash, then a long gurgle.
         Sfx::Explosion => {
@@ -523,10 +593,11 @@ pub fn setup(mut commands: Commands, mut assets: ResMut<Assets<AudioSource>>) {
     let handles = ALL
         .iter()
         .map(|&s| {
-            let clips = (0..variants(s))
-                .map(|v| {
+            let clips = clips(s)
+                .into_iter()
+                .map(|w| {
                     assets.add(AudioSource {
-                        bytes: Arc::from(wav(&synth(s, v))),
+                        bytes: Arc::from(w),
                     })
                 })
                 .collect();
@@ -644,12 +715,44 @@ mod tests {
     }
 
     #[test]
+    fn recordings_are_clean_mono_clips() {
+        for &(s, wavs) in RECORDED {
+            assert!(!wavs.is_empty(), "{s:?}");
+            for (i, w) in wavs.iter().enumerate() {
+                assert_eq!(&w[..4], b"RIFF", "{s:?}/{i}");
+                assert_eq!(&w[8..16], b"WAVEfmt ", "{s:?}/{i}");
+                let u16_at = |o: usize| u16::from_le_bytes([w[o], w[o + 1]]);
+                let u32_at = |o: usize| u32::from_le_bytes(w[o..o + 4].try_into().unwrap());
+                assert_eq!(
+                    (u16_at(20), u16_at(22), u32_at(24), u16_at(34)),
+                    (1, 1, RATE, 16),
+                    "{s:?}/{i}: PCM mono 44.1 kHz 16-bit"
+                );
+                assert_eq!(&w[36..40], b"data", "{s:?}/{i}");
+                let pcm: Vec<f32> = w[44..44 + u32_at(40) as usize]
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&b| i16::from_le_bytes(b) as f32 / 32767.0)
+                    .collect();
+                let p = peak(&pcm);
+                assert!(p > 0.2 && p <= 1.0, "{s:?}/{i} peak {p}");
+                assert!(pcm.len() < len(2.5), "{s:?}/{i} too long");
+                assert!(
+                    pcm[0].abs() < 1e-3 && pcm[pcm.len() - 1].abs() < 1e-3,
+                    "{s:?}/{i} clicks"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn synthesis_is_deterministic_and_variants_differ() {
         assert_eq!(synth(Sfx::Explosion, 0), synth(Sfx::Explosion, 0));
         assert_ne!(synth(Sfx::Footstep, 0), synth(Sfx::Footstep, 1));
     }
 
-    /// Writes every clip to `target/sfx-preview/` to listen to them:
+    /// Writes every clip (recorded or synthesised) to `target/sfx-preview/`:
     /// `cargo test -p ps-client --release audio::tests::export_wavs -- --ignored`.
     #[test]
     #[ignore = "writes files; run by hand to listen"]
@@ -657,9 +760,8 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/sfx-preview");
         std::fs::create_dir_all(&dir).unwrap();
         for s in ALL {
-            for var in 0..variants(s) {
-                let path = dir.join(format!("{s:?}-{var}.wav"));
-                std::fs::write(path, wav(&synth(s, var))).unwrap();
+            for (var, w) in clips(s).iter().enumerate() {
+                std::fs::write(dir.join(format!("{s:?}-{var}.wav")), w).unwrap();
             }
         }
     }
