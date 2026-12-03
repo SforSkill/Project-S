@@ -1,10 +1,15 @@
 # Textures de surface
 
-Cartes de détail mates (luminance seule, 512 px) générées par `python tools/textures.py`
-à partir des cartes de couleur 1K d'[ambientCG](https://ambientcg.com), sous licence
-**CC0 1.0** (domaine public : ni attribution ni restriction ; liste tenue pour la traçabilité).
-Le client les multiplie par la couleur du matériau de Project-s-content
-(`configs/materials.toml`) et les embarque dans le binaire (`crates/ps-client/src/textures.rs`).
+Textures photographiques 512 px générées par `python tools/textures.py` à partir des
+cartes 1K d'[ambientCG](https://ambientcg.com), sous licence **CC0 1.0** (domaine public :
+ni attribution ni restriction ; liste tenue pour la traçabilité). Par matériau :
+- `<nom>.png`, couleur : la photo avec son contraste naturel, saturation divisée par deux,
+  luminosité moyenne ramenée à ~0,9 (linéaire). Le client la multiplie par la couleur du
+  matériau de Project-s-content (`configs/materials.toml`) ;
+- `<nom>_n.png`, relief : carte de normales (convention OpenGL, +Y en haut), intensité
+  réglée par matériau.
+
+Le client les embarque dans le binaire (`crates/ps-client/src/textures.rs`).
 
 | Fichier | Matériau | Source ambientCG |
 |---|---|---|

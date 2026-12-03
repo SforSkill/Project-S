@@ -174,6 +174,7 @@ impl Demo {
             CharEvent::Hit {
                 from: from_m / SCALE,
                 head,
+                damage: 30.0,
             },
         ));
     }
