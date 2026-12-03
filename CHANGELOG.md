@@ -15,6 +15,14 @@ Séparation en dépôts : ce dépôt ne garde que le client. Comportement de jeu
 ### Retiré
 - `engine-*`, `game-rules`, `game-sim`, `game-server`, `configs/`, `maps/`, `tools/mapgen`, `deploy/` (dans leurs dépôts respectifs) ; `tools/netlab` et ses résultats (Project-s-lab) ; documentation transversale (Project-s-docs).
 
+## [0.1.0-alpha.8](https://github.com/SforSkill/Project-S/compare/v0.1.0-alpha.7...v0.1.0-alpha.8) (2026-12-03)
+
+
+### Features
+
+* armes texturées, sons enregistrés, ragdoll et personnage liquide ([#33](https://github.com/SforSkill/Project-S/issues/33)) ([65755fc](https://github.com/SforSkill/Project-S/commit/65755fcf6f99368394e1c29cdcdc7f0bee531c76))
+* **autotest:** option --turn pour la rotation de la vue ([#30](https://github.com/SforSkill/Project-S/issues/30)) ([a1b1622](https://github.com/SforSkill/Project-S/commit/a1b1622fc7704ee8ad020e5f99befbafeb472802))
+
 ## [0.1.0-alpha.7](https://github.com/SforSkill/Project-s/compare/v0.1.0-alpha.6...v0.1.0-alpha.7) (2026-12-01)
 
 
