@@ -66,3 +66,20 @@ jobs:
     with:
       tag: ${{ needs.release-please.outputs.tag_name }}
 
+
+  # The site regenerates its data and media from this release (game-content.yml in Project-s-website).
+  site:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        id: app
+        with:
+          app-id: ${{ vars.RELEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: SforSkill
+          repositories: Project-s-website
+      - name: Notify the site
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+        run: gh api repos/SforSkill/Project-s-website/dispatches -f event_type=game-release
