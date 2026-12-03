@@ -109,3 +109,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "$TAG" dist/*.tar.gz dist/*.tar.gz.sha256 --clobber
+
+  # release-please needs "prerelease": true to keep the -alpha.N numbering, but
+  # GitHub never shows a pre-release as Latest: the flag is removed once the
+  # assets are there. Rebuilding an old tag must not make it Latest.
+  latest:
+    needs: [windows, linux]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Mark the release as Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          newest=$(gh release list --exclude-drafts --limit 30 --json tagName,createdAt --jq 'sort_by(.createdAt) | last | .tagName')
+          if [ "$newest" = "$TAG" ]; then gh release edit "$TAG" --prerelease=false --latest
+          else echo "$TAG is not the newest release ($newest)"; fi
