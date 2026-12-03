@@ -76,6 +76,8 @@ target/release/Project-S --autotest --map ps_citadel --mode competitive --bots 9
 target/release/Project-S --autotest --connect 127.0.0.1:27015 --seconds 25 --out autotest-net
 ```
 
+`--turn <degrés/s>` règle la rotation de la vue (25 par défaut, 0 : vue du point d'apparition) ; le site s'en sert pour ses captures.
+
 La première exécution après un build compile les shaders : ses temps maximaux sont plus élevés. Résultats de référence : [`results/autotest/`](results/autotest/) ; méthode complète de validation : [Project-s-docs `docs/validation.md`](https://github.com/SforSkill/Project-s-docs/blob/main/docs/validation.md).
 
 ## Personnages GLB (Quaternius UBC + UAL)

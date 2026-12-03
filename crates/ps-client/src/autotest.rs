@@ -17,6 +17,8 @@ pub struct AutoTest {
     pub connect: Option<String>,
     pub seconds: f64,
     pub out: PathBuf,
+    /// `--turn DEG`: scripted view rotation, degrees per second (0: keep the spawn view).
+    pub turn: f32,
     started: Option<f64>,
     shots_taken: usize,
     frames: u64,
@@ -57,6 +59,10 @@ impl AutoTest {
             out: get("--out")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("autotest")),
+            turn: get("--turn")
+                .and_then(|t| t.parse().ok())
+                .filter(|t: &f32| t.is_finite())
+                .unwrap_or(25.0),
             started: None,
             shots_taken: 0,
             frames: 0,
@@ -122,7 +128,7 @@ pub fn run(
         }
         s.timeline.set_buttons(now, Buttons(b));
         let mut v = s.timeline.view();
-        v.yaw += (time.delta_secs() * 25.0)
+        v.yaw += (time.delta_secs() * at.turn)
             * if ((t / 6.0) as u64).is_multiple_of(2) {
                 1.0
             } else {
