@@ -15,6 +15,14 @@ Séparation en dépôts : ce dépôt ne garde que le client. Comportement de jeu
 ### Retiré
 - `engine-*`, `game-rules`, `game-sim`, `game-server`, `configs/`, `maps/`, `tools/mapgen`, `deploy/` (dans leurs dépôts respectifs) ; `tools/netlab` et ses résultats (Project-s-lab) ; documentation transversale (Project-s-docs).
 
+## [0.1.0-alpha.9](https://github.com/SforSkill/Project-S/compare/v0.1.0-alpha.8...v0.1.0-alpha.9) (2026-12-04)
+
+
+### Bug Fixes
+
+* **content:** contenu v0.6.1, modèles d'armes et personnage liquide ([#37](https://github.com/SforSkill/Project-S/issues/37)) ([0452353](https://github.com/SforSkill/Project-S/commit/045235355f79157580a1dc426a4e2a3c7265788f))
+* **deps:** simulation v0.3.1 et serveur v0.2.0 ([#35](https://github.com/SforSkill/Project-S/issues/35)) ([827cda5](https://github.com/SforSkill/Project-S/commit/827cda510c6303af15b6c7698e5c42c9bcca4f80))
+
 ## [0.1.0-alpha.8](https://github.com/SforSkill/Project-S/compare/v0.1.0-alpha.7...v0.1.0-alpha.8) (2026-12-03)
 
 
