@@ -49,7 +49,7 @@ bevy_egui = { version = "0.43.1", default-features = false, features = ["render"
 
 # Labels of the keys on the player's keyboard layout (`keyboard_layout.rs`).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.101", features = ["Win32_UI_Input_KeyboardAndMouse"] }
 
 [lints]
 workspace = true
