@@ -238,6 +238,11 @@ fn run_line(
                     s.client.send_reliable(ClientMsg::Host(cmd));
                 }
             }
+            Action::Training(line) => {
+                if let Some(s) = &mut net.session {
+                    s.client.send_reliable(ClientMsg::Training(line));
+                }
+            }
         }
     }
 }
