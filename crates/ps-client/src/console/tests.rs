@@ -378,3 +378,59 @@ fn help_lists_supported_commands_only() {
     assert!(!out[0].text.contains("snd_music_volume"));
     assert!(out[1].text.contains("snd_master_volume"));
 }
+
+#[test]
+fn training_commands_are_checked_then_sent() {
+    let mut s = Settings::default();
+    let d = temp_cfg();
+    // Not connected: refused before parsing.
+    let (out, actions) = run(&mut s, &Info::default(), &d, &["setpos 1 2 3"]);
+    assert_eq!(errors(&out), 1);
+    assert!(actions.is_empty());
+    let connected = Info {
+        connected: true,
+        ..Info::default()
+    };
+    let (out, actions) = run(
+        &mut s,
+        &connected,
+        &d,
+        &[
+            "setpos -1712 0.03125 -551.70374",
+            "setang 55.625 -15.85 0",
+            "setstance crouched",
+            "getpos",
+            "setpos 1 2",
+            "setang 1 2 3",
+            "setstance prone",
+        ],
+    );
+    assert_eq!(errors(&out), 3);
+    assert_eq!(
+        actions,
+        [
+            Action::Training("setpos -1712 0.03125 -551.70374".into()),
+            Action::Training("setang 55.625 -15.85 0".into()),
+            Action::Training("setstance crouched".into()),
+            Action::Training("getpos".into()),
+        ]
+    );
+}
+
+#[test]
+fn training_commands_are_refused_in_cfg_files() {
+    let mut s = Settings::default();
+    let d = temp_cfg();
+    std::fs::write(
+        d.join("lineup.cfg"),
+        "setpos 1 2 3
+",
+    )
+    .unwrap();
+    let connected = Info {
+        connected: true,
+        ..Info::default()
+    };
+    let (_, actions) = run(&mut s, &connected, &d, &["exec lineup"]);
+    assert!(actions.is_empty());
+}

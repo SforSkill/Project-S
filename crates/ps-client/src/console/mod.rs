@@ -8,7 +8,10 @@
 //! settings screen and the other way round. Nothing here touches health, speed,
 //! damage, hitboxes, tick rate, sanctions, permissions or positions: those stay
 //! on the server, which is authoritative. Server-side commands go through the
-//! existing `ClientMsg::Host` message (the `host` command).
+//! existing `ClientMsg::Host` message (the `host` command); the training
+//! commands (`setpos`, `setang`, `setstance`, `getpos`) are only checked for
+//! syntax here and sent as `ClientMsg::Training`: the server applies them to
+//! this player, in a training session only.
 
 pub mod commands;
 pub mod ui;
@@ -28,6 +31,9 @@ pub enum Permission {
     Dev,
     /// Sent to the server as a host command; needs a session, never from a cfg file.
     ServerAdmin,
+    /// Training command sent to the server, which decides (training sessions
+    /// only); needs a session, never from a cfg file.
+    Training,
     /// Only registered for tests (`Ctx::test_mode`).
     #[allow(
         dead_code,
@@ -43,6 +49,7 @@ impl Permission {
             Permission::Config => "Config",
             Permission::Dev => "Dev",
             Permission::ServerAdmin => "ServerAdmin",
+            Permission::Training => "Training",
             Permission::TestOnly => "TestOnly",
         }
     }
@@ -196,6 +203,8 @@ pub enum Action {
     Retry,
     /// Server command, sent as `ClientMsg::Host`.
     Host(String),
+    /// Training console line, sent as `ClientMsg::Training`.
+    Training(String),
 }
 
 /// Read-only snapshot of the session, filled by the UI layer.
@@ -265,11 +274,13 @@ impl<'a> Ctx<'a> {
             Permission::Config | Permission::Dev => Ok(()),
             Permission::Client if script => Err("interdit dans un fichier cfg".into()),
             Permission::Client => Ok(()),
-            Permission::ServerAdmin if script => Err("interdit dans un fichier cfg".into()),
-            Permission::ServerAdmin if !self.info.connected => {
+            Permission::ServerAdmin | Permission::Training if script => {
+                Err("interdit dans un fichier cfg".into())
+            }
+            Permission::ServerAdmin | Permission::Training if !self.info.connected => {
                 Err("commande serveur : connectez-vous d'abord".into())
             }
-            Permission::ServerAdmin => Ok(()),
+            Permission::ServerAdmin | Permission::Training => Ok(()),
             Permission::TestOnly if self.test_mode => Ok(()),
             Permission::TestOnly => Err("commande réservée aux tests".into()),
         }

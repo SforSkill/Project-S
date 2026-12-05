@@ -1,5 +1,6 @@
 //! Built-in console commands. Settings variables read and write the shared
-//! [`Settings`] through small accessors; nothing here reaches the simulation.
+//! [`Settings`] through small accessors; nothing here reaches the simulation
+//! (training commands are only parsed, then sent to the server).
 
 use super::{Action, ArgKind, ArgSpec, Body, Command, Ctx, Permission, Persist, Value};
 use crate::settings::Settings;
@@ -46,6 +47,25 @@ fn action(
         permission,
         args,
         Body::Action(Box::new(run)),
+    )
+}
+
+/// A training command: the line is checked with the simulation's parser so
+/// a typo is reported at once, then sent as is.
+fn training(name: &'static str, help: &'static str) -> Command {
+    action(
+        name,
+        &[],
+        help,
+        Permission::Training,
+        vec![spec("arguments", ArgKind::Rest, true)],
+        move |c, a| {
+            let rest = a.first().map(|v| v.text()).unwrap_or("");
+            let line = format!("{name} {rest}").trim_end().to_string();
+            ps_sim::training::TrainingCmd::parse(&line)?;
+            c.actions.push(Action::Training(line));
+            Ok(String::new())
+        },
     )
 }
 
@@ -287,6 +307,23 @@ pub fn builtin() -> Vec<Command> {
                 c.actions.push(Action::Host(a[0].text().to_string()));
                 Ok(String::new())
             },
+        ),
+        // Training (lineups): checked here, applied by the server.
+        training(
+            "setpos",
+            "place le joueur : setpos x y z (session d'entraînement)",
+        ),
+        training(
+            "setang",
+            "oriente la visée : setang pitch yaw [0] (session d'entraînement)",
+        ),
+        training(
+            "setstance",
+            "posture : setstance standing|crouched (session d'entraînement)",
+        ),
+        training(
+            "getpos",
+            "affiche les commandes qui reproduisent le placement actuel",
         ),
         // Files.
         action(

@@ -25,6 +25,7 @@ pub mod input;
 use glam::Vec3;
 use ps_movement::MoveState;
 use ps_physics::world::TraceMask;
+use ps_sim::training::Teleport;
 use ps_sim::{GameData, GameEvent, Level};
 use ps_sim_core::cmd::UserCmd;
 use ps_sim_core::{Aabb, SimTime, Team};
@@ -190,6 +191,9 @@ pub struct NetClient {
     pub notices: Vec<String>,
     pub shots: VecDeque<ShotNet>,
     pub kicked: Option<String>,
+    /// Placement after an accepted training command: the presentation resets
+    /// its view to it (`InputTimeline::reset_view`), then clears it.
+    pub placement: Option<Teleport>,
     pub stats: NetStats,
     /// Set when a new Welcome arrives (map change): the presentation must reload.
     pub world_changed: bool,
@@ -234,6 +238,7 @@ impl NetClient {
             notices: Vec::new(),
             shots: VecDeque::new(),
             kicked: None,
+            placement: None,
             stats: NetStats::default(),
             world_changed: false,
         }
@@ -385,6 +390,7 @@ impl NetClient {
             }
             ServerMsg::Notice(n) => self.notices.push(n),
             ServerMsg::Kicked(r) => self.kicked = Some(r),
+            ServerMsg::Placement(p) => self.place(p),
         }
     }
 
@@ -516,6 +522,19 @@ impl NetClient {
             .as_ref()
             .is_some_and(|w| w.rules.mode.has_rounds())
             || me.is_some_and(|m| m.planting_since.is_some() || m.defusing_since.is_some())
+    }
+
+    /// Training teleport accepted by the server: the prediction restarts from
+    /// the new placement (no smoothing across the jump).
+    fn place(&mut self, p: Teleport) {
+        let mut mv = MoveState::new(p.feet);
+        mv.ducked = p.crouched;
+        mv.duck_amount = if p.crouched { 1.0 } else { 0.0 };
+        self.mv = mv;
+        self.prev_mv = mv;
+        self.history.clear();
+        self.visual_error = Vec3::ZERO;
+        self.placement = Some(p);
     }
 
     fn reconcile(&mut self, snap: &Snapshot) {

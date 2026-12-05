@@ -1010,6 +1010,9 @@ pub fn events(
     let Some(s) = &mut net.session else { return };
     let evs = s.client.take_events();
     forward_character_events(&evs, &mut feed);
+    if let Some(p) = s.client.placement.take() {
+        s.timeline.reset_view(p.view);
+    }
     let notices: Vec<String> = std::mem::take(&mut s.client.notices);
     for n in notices {
         hud.notice(n, now);
