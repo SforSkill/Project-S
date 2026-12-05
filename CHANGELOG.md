@@ -15,6 +15,13 @@ Séparation en dépôts : ce dépôt ne garde que le client. Comportement de jeu
 ### Retiré
 - `engine-*`, `game-rules`, `game-sim`, `game-server`, `configs/`, `maps/`, `tools/mapgen`, `deploy/` (dans leurs dépôts respectifs) ; `tools/netlab` et ses résultats (Project-s-lab) ; documentation transversale (Project-s-docs).
 
+## [0.1.0-alpha.10](https://github.com/SforSkill/Project-S/compare/v0.1.0-alpha.9...v0.1.0-alpha.10) (2026-12-05)
+
+
+### Features
+
+* **console:** commandes d'entraînement setpos, setang, setstance, getpos ([#38](https://github.com/SforSkill/Project-S/issues/38)) ([1c79473](https://github.com/SforSkill/Project-S/commit/1c79473622fbafe6a7e45a949b5fdbafd2560bb2))
+
 ## [0.1.0-alpha.9](https://github.com/SforSkill/Project-S/compare/v0.1.0-alpha.8...v0.1.0-alpha.9) (2026-12-04)
 
 
