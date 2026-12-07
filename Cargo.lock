@@ -105,7 +105,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1973cfbc1a2daf9cf550e74e1f088c28e7f7d8c1e1418fb6c9dc5184b7e84c99"
 dependencies = [
- "crypto-common 0.2.2",
+ "crypto-common",
  "inout",
 ]
 
@@ -116,7 +116,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "54dae3d1d7b8956f3506c4e999a74e77f932a59153ccf38ab8cf96db74bb9dc0"
 dependencies = [
  "cfg-if",
- "getrandom 0.4.3",
+ "getrandom",
  "once_cell",
  "serde",
  "version_check",
@@ -446,12 +446,6 @@ name = "base64"
 version = "0.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
-
-[[package]]
-name = "base64ct"
-version = "1.8.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "bevy"
@@ -866,7 +860,7 @@ dependencies = [
  "crossbeam-channel",
  "egui",
  "encase",
- "getrandom 0.4.3",
+ "getrandom",
  "image",
  "itertools 0.15.0",
  "js-sys",
@@ -1835,16 +1829,7 @@ dependencies = [
  "cc",
  "cfg-if",
  "constant_time_eq",
- "cpufeatures 0.3.1",
-]
-
-[[package]]
-name = "block-buffer"
-version = "0.10.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3078c7629b62d3f0439517fa394996acacc5cbc91c5a20d8c658e77abd503a71"
-dependencies = [
- "generic-array",
+ "cpufeatures",
 ]
 
 [[package]]
@@ -2019,7 +2004,7 @@ checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
  "cipher",
- "cpufeatures 0.3.1",
+ "cpufeatures",
 ]
 
 [[package]]
@@ -2040,8 +2025,8 @@ version = "0.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e8cf2a2c93cd704877c0858356ed03480ff301ee950b43f1cbe4573b088bfa6c"
 dependencies = [
- "block-buffer 0.12.1",
- "crypto-common 0.2.2",
+ "block-buffer",
+ "crypto-common",
  "inout",
 ]
 
@@ -2128,12 +2113,6 @@ name = "const-fnv1a-hash"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32b13ea120a812beba79e34316b3942a857c86ec1593cb34f27bb28272ce2cca"
-
-[[package]]
-name = "const-oid"
-version = "0.9.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2459377285ad874054d797f3ccebf984978aa39129f6eafde5cdc8315b612f8"
 
 [[package]]
 name = "const-oid"
@@ -2266,15 +2245,6 @@ dependencies = [
 
 [[package]]
 name = "cpufeatures"
-version = "0.2.17"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59ed5838eebb26a2bb2e58f6d5b5316989ae9d08bab10e0e6d103e656d1b0280"
-dependencies = [
- "libc",
-]
-
-[[package]]
-name = "cpufeatures"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5ca28b0ae3115b884660db4118d803791fd6756b6e88f39c0f3f7859060d7566"
@@ -2329,23 +2299,13 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "crypto-common"
-version = "0.1.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
-dependencies = [
- "generic-array",
- "typenum",
-]
-
-[[package]]
-name = "crypto-common"
 version = "0.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom",
  "hybrid-array",
- "rand_core 0.10.1",
+ "rand_core",
 ]
 
 [[package]]
@@ -2376,30 +2336,15 @@ checksum = "f27ae1dd37df86211c42e150270f82743308803d90a6f6e6651cd730d5e1732f"
 
 [[package]]
 name = "curve25519-dalek"
-version = "4.1.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "97fb8b7c4503de7d6ae7b42ab72a5a59857b4c937ec27a3d4539dba95b5ab2be"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "curve25519-dalek-derive",
- "digest 0.10.7",
- "fiat-crypto 0.2.9",
- "rustc_version",
- "subtle",
- "zeroize",
-]
-
-[[package]]
-name = "curve25519-dalek"
 version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.3.1",
+ "cpufeatures",
  "curve25519-dalek-derive",
- "fiat-crypto 0.3.0",
+ "digest",
+ "fiat-crypto",
  "rustc_version",
  "subtle",
  "zeroize",
@@ -2421,16 +2366,6 @@ name = "dasp_sample"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
-
-[[package]]
-name = "der"
-version = "0.7.10"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7c1832837b905bbfb5101e07cc24c8deddf52f93225eee6ead5f4d63d53ddcb"
-dependencies = [
- "const-oid 0.9.6",
- "zeroize",
-]
 
 [[package]]
 name = "derive_more"
@@ -2457,23 +2392,13 @@ dependencies = [
 
 [[package]]
 name = "digest"
-version = "0.10.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
-dependencies = [
- "block-buffer 0.10.4",
- "crypto-common 0.1.7",
-]
-
-[[package]]
-name = "digest"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
 dependencies = [
- "block-buffer 0.12.1",
- "const-oid 0.10.3",
- "crypto-common 0.2.2",
+ "block-buffer",
+ "const-oid",
+ "crypto-common",
  "ctutils",
 ]
 
@@ -2560,24 +2485,22 @@ dependencies = [
 
 [[package]]
 name = "ed25519"
-version = "2.2.3"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "115531babc129696a58c64a4fef0a8bf9e9698629fb97e9e40767d235cfbcd53"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
 dependencies = [
- "pkcs8",
  "signature",
 ]
 
 [[package]]
 name = "ed25519-dalek"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "70e796c081cee67dc755e1a36a0a172b897fab85fc3f6bc48307991f64e4eca9"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
- "curve25519-dalek 4.1.3",
+ "curve25519-dalek",
  "ed25519",
- "serde",
- "sha2 0.10.9",
+ "sha2",
  "subtle",
  "zeroize",
 ]
@@ -2782,12 +2705,6 @@ checksum = "b97b65636e5b9ef369943878ac74335ba1c55c1cb6adbf1e2c293c624248d693"
 
 [[package]]
 name = "fiat-crypto"
-version = "0.2.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28dea519a9695b9977216879a3ebfddf92f1c08c05d984f8996aecd6ecdc811d"
-
-[[package]]
-name = "fiat-crypto"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "64cd1e32ddd350061ae6edb1b082d7c54915b5c672c389143b9a63403a109f24"
@@ -2954,16 +2871,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "generic-array"
-version = "0.14.7"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85649ca51fd72272d7821adaf274ad91c288277713d9c18820d8499a7ff69e9a"
-dependencies = [
- "typenum",
- "version_check",
-]
-
-[[package]]
 name = "gethostname"
 version = "1.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2971,17 +2878,6 @@ checksum = "1bd49230192a3797a9a4d6abe9b3eed6f7fa4c8a8a4947977c6f80025f92cbd8"
 dependencies = [
  "rustix 1.1.6",
  "windows-link 0.2.1",
-]
-
-[[package]]
-name = "getrandom"
-version = "0.2.17"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ff2abc00be7fca6ebc474524697ae276ad847ad0a6b3faa4bcb027e9a4614ad0"
-dependencies = [
- "cfg-if",
- "libc",
- "wasi",
 ]
 
 [[package]]
@@ -2994,7 +2890,7 @@ dependencies = [
  "js-sys",
  "libc",
  "r-efi",
- "rand_core 0.10.1",
+ "rand_core",
  "wasm-bindgen",
 ]
 
@@ -3208,7 +3104,7 @@ version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6303bc9732ae41b04cb554b844a762b4115a61bfaa81e3e83050991eeb56863f"
 dependencies = [
- "digest 0.11.3",
+ "digest",
 ]
 
 [[package]]
@@ -3515,7 +3411,7 @@ version = "0.1.35"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1c00acbd29eabad4a2392fa0e921c874934dbbf4194312ad20f04a0ed67a3cb3"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom",
  "libc",
 ]
 
@@ -4536,16 +4432,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "pkcs8"
-version = "0.10.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f950b2377845cebe5cf8b5165cb3cc1a5e0fa5cfa3e1f7f55707d8fd82e0a7b7"
-dependencies = [
- "der",
- "spki",
-]
-
-[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4590,7 +4476,7 @@ version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6e2d0073b297041425c7c3df6eb4792d598a15323fe63346852b092eca02904c"
 dependencies = [
- "cpufeatures 0.3.1",
+ "cpufeatures",
  "universal-hash",
 ]
 
@@ -4720,7 +4606,7 @@ dependencies = [
 [[package]]
 name = "ps-hitreg"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "glam",
  "ps-sim-core",
@@ -4731,7 +4617,7 @@ dependencies = [
 [[package]]
 name = "ps-movement"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "glam",
  "ps-physics",
@@ -4759,7 +4645,7 @@ dependencies = [
 [[package]]
 name = "ps-physics"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "glam",
  "ps-sim-core",
@@ -4778,7 +4664,7 @@ dependencies = [
 [[package]]
 name = "ps-rules"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "ps-sim-core",
  "serde",
@@ -4788,10 +4674,10 @@ dependencies = [
 [[package]]
 name = "ps-server"
 version = "0.3.0"
-source = "git+https://github.com/SforSkill/Project-s-server?rev=eeef82b5672853dd9c6b11859d5a3912c9187f9b#eeef82b5672853dd9c6b11859d5a3912c9187f9b"
+source = "git+https://github.com/SforSkill/Project-s-server?rev=da994916cb0bb4b9480efee26b7777a8ef27edbf#da994916cb0bb4b9480efee26b7777a8ef27edbf"
 dependencies = [
  "ed25519-dalek",
- "getrandom 0.4.3",
+ "getrandom",
  "glam",
  "hex",
  "ps-core-protocol",
@@ -4815,7 +4701,7 @@ dependencies = [
 [[package]]
 name = "ps-sim"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "glam",
  "ps-hitreg",
@@ -4832,7 +4718,7 @@ dependencies = [
 [[package]]
 name = "ps-sim-core"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "glam",
  "ps-types",
@@ -4845,7 +4731,7 @@ dependencies = [
 [[package]]
 name = "ps-sim-net"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "glam",
  "postcard",
@@ -4865,9 +4751,9 @@ version = "0.1.0"
 source = "git+https://github.com/SforSkill/Project-s-netcode?tag=v0.1.0#c6d71015e0a5187bf4cd4d702d0aad5ffab2ba29"
 dependencies = [
  "chacha20poly1305",
- "getrandom 0.4.3",
+ "getrandom",
  "hkdf",
- "sha2 0.11.3",
+ "sha2",
  "thiserror 2.0.21",
  "x25519-dalek",
 ]
@@ -4885,7 +4771,7 @@ dependencies = [
 [[package]]
 name = "ps-visibility"
 version = "0.3.0"
-source = "git+https://github.com/SforSkill/Project-s-server?rev=eeef82b5672853dd9c6b11859d5a3912c9187f9b#eeef82b5672853dd9c6b11859d5a3912c9187f9b"
+source = "git+https://github.com/SforSkill/Project-s-server?rev=da994916cb0bb4b9480efee26b7777a8ef27edbf#da994916cb0bb4b9480efee26b7777a8ef27edbf"
 dependencies = [
  "glam",
  "ps-physics",
@@ -4895,7 +4781,7 @@ dependencies = [
 [[package]]
 name = "ps-weapons"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?rev=0eded8bec703a31e3110dd54ce07cec0887fd6c0#0eded8bec703a31e3110dd54ce07cec0887fd6c0"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=5327d811eba28b583bd51721af7cf1f622f6b369#5327d811eba28b583bd51721af7cf1f622f6b369"
 dependencies = [
  "glam",
  "ps-sim-core",
@@ -4957,17 +4843,8 @@ version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
 dependencies = [
- "getrandom 0.4.3",
- "rand_core 0.10.1",
-]
-
-[[package]]
-name = "rand_core"
-version = "0.6.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ec0be4795e2f6a28069bec0b5ff3e2ac9bafc99e6a9a7dc3547996c5c816922c"
-dependencies = [
- "getrandom 0.2.17",
+ "getrandom",
+ "rand_core",
 ]
 
 [[package]]
@@ -5250,9 +5127,9 @@ dependencies = [
 
 [[package]]
 name = "serde_json"
-version = "1.0.154"
+version = "1.0.157"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
+checksum = "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
 dependencies = [
  "itoa",
  "memchr",
@@ -5272,24 +5149,13 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.10.9"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
-dependencies = [
- "cfg-if",
- "cpufeatures 0.2.17",
- "digest 0.10.7",
-]
-
-[[package]]
-name = "sha2"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
- "cpufeatures 0.3.1",
- "digest 0.11.3",
+ "cpufeatures",
+ "digest",
 ]
 
 [[package]]
@@ -5309,12 +5175,9 @@ checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
 
 [[package]]
 name = "signature"
-version = "2.2.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
-dependencies = [
- "rand_core 0.6.4",
-]
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 
 [[package]]
 name = "simd-adler32"
@@ -5457,16 +5320,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d9571ea910ebd84c86af4b3ed27f9dbdc6ad06f17c5f96146b2b671e2976744f"
 dependencies = [
  "bitflags 2.13.2",
-]
-
-[[package]]
-name = "spki"
-version = "0.7.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d91ed6c858b01f942cd56b37a94b3e0a1798290327d1236e4d9cf4eaca44d29d"
-dependencies = [
- "base64ct",
- "der",
 ]
 
 [[package]]
@@ -5888,7 +5741,7 @@ version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f4987bdc12753382e0bec4a65c50738ffaabc998b9cdd1f952fb5f39b0048a96"
 dependencies = [
- "crypto-common 0.2.2",
+ "crypto-common",
  "ctutils",
 ]
 
@@ -5930,7 +5783,7 @@ version = "1.29.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3c14b15dffa2f4bd712103e857140aa04a4f2ff6e955c77d7eb8e53ee02a3b64"
 dependencies = [
- "getrandom 0.4.3",
+ "getrandom",
  "js-sys",
  "serde_core",
  "wasm-bindgen",
@@ -5994,12 +5847,6 @@ dependencies = [
  "same-file",
  "winapi-util",
 ]
-
-[[package]]
-name = "wasi"
-version = "0.11.1+wasi-snapshot-preview1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ccf3ec651a847eb01de73ccad15eb7d99f80485de043efb2f370cd654f4ea44b"
 
 [[package]]
 name = "wasm-bindgen"
@@ -6878,8 +6725,8 @@ version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e8131a03190127fb2263afc72b322ecadae46b6ff8c6f399ff5d02f5559af6"
 dependencies = [
- "curve25519-dalek 5.1.0",
- "rand_core 0.10.1",
+ "curve25519-dalek",
+ "rand_core",
  "zeroize",
 ]
 
