@@ -21,6 +21,7 @@ mod settings;
 mod sky;
 mod textures;
 mod theme;
+mod ticket;
 mod ui;
 mod world;
 
@@ -75,6 +76,7 @@ fn main() -> AppExit {
         );
         return AppExit::Success;
     }
+    ticket::set_from_args(&args);
     let settings = settings::Settings::load();
     let mut menu = ui::MenuState::default();
     if let Some(i) = args.iter().position(|a| a == "--connect")
