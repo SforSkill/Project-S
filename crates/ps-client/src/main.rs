@@ -16,6 +16,7 @@ mod demo;
 mod dressing;
 mod game;
 mod keyboard_layout;
+mod lineup;
 mod net;
 mod settings;
 mod sky;
@@ -94,6 +95,42 @@ fn main() -> AppExit {
     };
     let autotest = autotest::AutoTest::from_args(&args);
     let mapshot = capture::MapShot::from_args(&args);
+    let lineupshot = match capture::LineupShot::from_args(&args, &data) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{e}");
+            return AppExit::error();
+        }
+    };
+    // `projet-s://lineup/<id>` (passed by the system's link handler) or
+    // `--lineup-link <url>`: a training session at the lineup's spot.
+    let link = args
+        .iter()
+        .find(|a| a.starts_with(lineup::LINK_SCHEME))
+        .cloned()
+        .or_else(|| {
+            args.iter()
+                .position(|a| a == "--lineup-link")
+                .and_then(|i| args.get(i + 1))
+                .cloned()
+        });
+    let mut lineup_state = lineup::LineupState::default();
+    let pending = match link {
+        Some(url) => match lineup::launch_from_link(&url, &data, &lineup::lineups_dir()) {
+            Ok((file, rec, preview)) => {
+                lineup_state.record = Some(rec);
+                lineup_state.preview = preview;
+                Some(net::PendingPractice(ps_server::SessionLaunch::Scenario {
+                    file,
+                }))
+            }
+            Err(e) => {
+                eprintln!("{e}");
+                return AppExit::error();
+            }
+        },
+        None => pending,
+    };
     let content_dir = ps_server::find_data_dir(explicit.as_deref()).unwrap_or_default();
     let map_infos = dressing::MapInfos::load(&content_dir, &data);
     let window = Window {
@@ -108,7 +145,12 @@ fn main() -> AppExit {
         } else {
             WindowMode::Windowed
         },
-        resolution: mapshot.as_ref().map_or((1600, 900), |m| m.size).into(),
+        resolution: lineupshot
+            .as_ref()
+            .map(|l| l.size)
+            .or(mapshot.as_ref().map(|m| m.size))
+            .unwrap_or((1600, 900))
+            .into(),
         ..default()
     };
     let mut app = App::new();
@@ -118,6 +160,10 @@ fn main() -> AppExit {
     if let Some(m) = mapshot {
         app.insert_resource(m);
     }
+    if let Some(l) = lineupshot {
+        app.insert_resource(l);
+    }
+    app.insert_resource(lineup_state);
     if let Some(p) = pending {
         app.insert_resource(p);
     }
@@ -161,7 +207,12 @@ fn main() -> AppExit {
     .add_systems(PreUpdate, (net::receive, keyboard_layout::update))
     .add_systems(
         Update,
-        (game::input, autotest::run, capture::run)
+        (
+            game::input,
+            autotest::run,
+            capture::run,
+            capture::run_lineup,
+        )
             .chain()
             .in_set(Stage::Input),
     )
@@ -182,6 +233,7 @@ fn main() -> AppExit {
             character::glb::animate,
             character::glb::repaint,
             character::fx::update_fx,
+            lineup::update,
             game::sync_volume,
             game::autosave_audio,
             toggle_fullscreen,
@@ -194,7 +246,12 @@ fn main() -> AppExit {
         EguiPrimaryContextPass,
         (theme::apply, ui::hud, ui::menu, console::ui::draw)
             .chain()
-            .run_if(not(resource_exists::<capture::MapShot>)),
+            .run_if(not(resource_exists::<capture::MapShot>))
+            .run_if(not(resource_exists::<capture::LineupShot>)),
+    )
+    .add_systems(
+        EguiPrimaryContextPass,
+        capture::lineup_overlay.run_if(resource_exists::<capture::LineupShot>),
     )
     .add_systems(Last, (limit_frame_rate, shutdown_on_exit))
     .run()

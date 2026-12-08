@@ -22,6 +22,7 @@ ps-hitreg.workspace = true
 ps-rules.workspace = true
 ps-sim.workspace = true
 ps-sim-net.workspace = true
+ps-lineup.workspace = true
 ps-server.workspace = true
 ps-netclient.workspace = true
 ps-engine-character.workspace = true

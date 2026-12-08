@@ -274,6 +274,10 @@ impl Dressings {
 
 /// What [`spawn_props`] hands to `world::spawn_map`.
 #[derive(Debug, Clone, Default)]
+/// Root of a dressing prop (decoration, maybe without collision of its own).
+#[derive(Component)]
+pub struct DressingProp;
+
 pub struct Dressed {
     pub lighting: Lighting,
     /// World boxes (game units) of the collision brushes of the spawned props.
@@ -307,6 +311,7 @@ pub fn spawn_props(
         // GLB files are in game units (inches), pivot at the bottom centre.
         commands.spawn((
             WorldAssetRoot(h),
+            DressingProp,
             Transform {
                 translation: Vec3::from_array(p.pos) * SCALE,
                 rotation: Quat::from_rotation_y(p.yaw.to_radians()),

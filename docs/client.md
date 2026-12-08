@@ -71,6 +71,32 @@ Habillage (`maps/dressing/<carte>.ron`) : le client place les GLB du catalogue e
 
 `Project-S --capture-map <carte> [--cam x,y,z,yaw,pitch]… [--size 640x360] [--out dossier]` charge la carte (brushes, habillage GLB de `maps/dressing/`, éclairage), place la caméra à chaque `--cam` (unités du jeu, degrés ; vue d'ensemble si aucun) et écrit `<carte>-<n>.png` puis quitte ; sous Xvfb (rendu logiciel) : `xvfb-run -a target/release/Project-S --capture-map aim_redline_ps --size 640x360 --out maps/thumbs`.
 
+## Lineups (phase 4)
+
+Un lineup est un `LineupRecord` (JSON) de `ps-lineup` : le site le télécharge dans `<configuration>/lineups/<id>.json` ; `ps-lineup search --records` en produit aussi. Toute la physique vient de la simulation (`ps-lineup`, même révision que le serveur) : le client ne recalcule rien.
+
+| Commande | Effet |
+|---|---|
+| `lineup_load <id\|fichier>` | En session d'entraînement : envoie `setpos`, `setang`, `setstance` et `give <grenade>` au serveur. Hors session : démarre une session d'entraînement locale sur la carte du lineup (scénario sans adversaire, placement et grenade du lineup). |
+| `lineup_preview [0\|1]` | Trace la trajectoire native, les rebonds, le point d'arrivée et le repère de visée. |
+| `lineup_test` | `reset_round`, placement, grenade ; le prochain impact du même type est comparé au point prévu (« lineup réussi / manqué », tolérance = rayon de la cible). |
+| `lineup_reset` | Round remis à zéro et retour au placement du lineup. |
+| `lineup_capture [nom]` | Capture d'écran dans `<configuration>/captures/`. |
+
+Commandes d'entraînement transmises au serveur (vérifiées par l'analyseur de la simulation avant envoi) : `setpos`, `setang`, `setstance`, `getpos`, `getpos_exact`, `getang`, `lookat`, `getlookat`, `getstate`, `setvelocity`, `give`, `reset_round`, `reset_position`. Le serveur les refuse hors session d'entraînement.
+
+### Liens `projet-s://`
+
+`Project-S projet-s://lineup/<id>[?mode=train|preview]` (ou `--lineup-link <url>`) ouvre une session d'entraînement au placement du lineup, aperçu affiché si `mode=preview`. Le format est fermé : identifiant de 16 chiffres hexadécimaux, un seul paramètre connu, rien d'autre (pas de commande, pas de chemin, pas d'adresse de serveur). Le fichier doit déjà être dans le dossier `lineups` ; son identifiant doit être celui du lien. Le retour au site se fait par le navigateur : le client ne lance aucune URL.
+
+### Vidéos de lineup
+
+`Project-S --capture-lineup <record.json> [--cut short|full] [--fps 24] [--size 960x540] [--frames a..b] [--out dossier]` rend la vidéo image par image avec la vraie carte (brushes texturés, habillage GLB, éclairage, ciel), le personnage GLB (pose de lancer) et la grenade à sa position **simulée** à chaque image (`ps_lineup::video::plan`). Segments : itinéraire depuis le spawn, placement, repère, visée, lancer (vue subjective, réticule), trajectoire (vue extérieure, trace et rebonds), résultat (fumée à son rayon réel). Surimpressions : `setpos`, `setang`, posture, type de lancer, mouvement, coordonnées du repère, robustesse simulée, difficulté estimée, durée de vol, titre du chapitre, instruction du segment. Écrit `frame-NNNNN.png`, `plan.json`, `manifest.json`. `--clean` rend la scène seule (sans surimpression, trace ni surbrillance) : ce sont ces images que `ps-lineup vision` analyse, jamais une image où le réticule dessiné recouvre le repère.
+
+`tools/lineup_render.py` fait le reste du pipeline : file d'attente (`enqueue`, `work`), workers en priorité minimale qui attendent si la machine est chargée, cache par clé (record, binaire, empreinte des données, coupe, taille, cadence), vérification physique (`ps-lineup video-check` : la trajectoire contre un `Sim` complet aux vrais boutons, au bit près), validation des images (nombre, taille, pas d'image uniforme), encodage MP4 (H.264) et WebM (VP9), miniature, carte de partage 1200 × 630, captures, manifeste, trois essais avec délai croissant. La publication reste une décision du site. Il ne tourne jamais sur un serveur de match.
+
+Sans GPU (Xvfb, rendu logiciel lavapipe), le rendu prend environ 1,8 s par image en 960 × 540 avec un build de développement : quelques minutes pour une vidéo courte. Pas de bras en vue subjective dans les vidéos (le modèle de vue suit l'état réseau d'un joueur, absent en capture).
+
 ## Autotest
 
 Partie locale (ou distante avec `--connect`) jouée avec des entrées scriptées sur une vraie fenêtre et un vrai GPU : déplacement, rotation, tir, inspecteur de tirs ; captures d'écran puis `autotest-report.json` (images : nombre, FPS moyen, p50, p99, max ; réseau : snapshots, pertes, RTT, gigue, interpolation, tampon de commandes, corrections, événements urgents, erreurs de décodage ; joueurs distants affichés).

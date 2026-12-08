@@ -213,6 +213,24 @@ pub enum Action {
         slot: u8,
         reactive: bool,
     },
+    /// `lineup_*` commands (`crate::lineup`).
+    Lineup(LineupCmd),
+}
+
+/// What a `lineup_*` command asks for.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LineupCmd {
+    /// Place the player for this lineup (or start its training session).
+    Load(Box<ps_lineup::export::LineupRecord>),
+    /// Show or hide the trajectory (`None`: toggle).
+    Preview(Option<bool>),
+    /// Reset the round, place the player, give the grenade, and compare the
+    /// next detonation with the expected landing point.
+    Test,
+    /// Back to the lineup's spot, round reset.
+    Reset,
+    /// Screenshot named after the lineup.
+    Capture(Option<String>),
 }
 
 /// Read-only snapshot of the session, filled by the UI layer.

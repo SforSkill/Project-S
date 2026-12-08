@@ -434,3 +434,101 @@ fn training_commands_are_refused_in_cfg_files() {
     let (_, actions) = run(&mut s, &connected, &d, &["exec lineup"]);
     assert!(actions.is_empty());
 }
+
+const LINEUP: &str = include_str!("../../tests/fixtures/lineup_de_foundry.json");
+
+#[test]
+fn lineup_commands_load_a_record_and_check_names() {
+    let mut s = Settings::default();
+    let d = temp_cfg();
+    let lineups = d.parent().unwrap().join("lineups");
+    std::fs::create_dir_all(&lineups).unwrap();
+    std::fs::write(lineups.join("d71f933a76fcb33e.json"), LINEUP).unwrap();
+    let (out, actions) = run(
+        &mut s,
+        &Info::default(),
+        &d,
+        &[
+            "lineup_load d71f933a76fcb33e",
+            "lineup_preview 1",
+            "lineup_capture vue_a",
+            "lineup_capture ../x",
+            "lineup_load ../../etc/passwd",
+            "lineup_preview 2",
+        ],
+    );
+    assert_eq!(errors(&out), 3, "{out:?}");
+    let Action::Lineup(LineupCmd::Load(rec)) = &actions[0] else {
+        panic!("{actions:?}")
+    };
+    assert_eq!(rec.id, "d71f933a76fcb33e");
+    assert_eq!(rec.deps.map, "de_foundry");
+    assert_eq!(actions[1], Action::Lineup(LineupCmd::Preview(Some(true))));
+    assert_eq!(
+        actions[2],
+        Action::Lineup(LineupCmd::Capture(Some("vue_a".into())))
+    );
+    assert_eq!(actions.len(), 3);
+    // The placement lines are real training commands, parsed by the
+    // simulation, and reproduce the record's floats exactly.
+    let lines = crate::lineup::placement_lines(rec);
+    assert_eq!(lines.last().unwrap(), "give smoke");
+    let mut t = ps_sim::training::Teleport {
+        feet: ps_sim_core::Vec3::ZERO,
+        view: ps_sim_core::ViewAngles::new(0.0, 0.0),
+        crouched: true,
+    };
+    for l in &lines {
+        let cmd = ps_sim::training::TrainingCmd::parse(l).unwrap();
+        t = t.with(cmd);
+    }
+    assert_eq!(t.feet, rec.spec.feet);
+    assert_eq!(t.view, rec.spec.view);
+    // Test and reset need a session (server commands).
+    let (out, actions) = run(
+        &mut s,
+        &Info::default(),
+        &d,
+        &["lineup_test", "lineup_reset"],
+    );
+    assert_eq!(errors(&out), 2);
+    assert!(actions.is_empty());
+}
+
+#[test]
+fn phase4_training_commands_are_checked() {
+    let mut s = Settings::default();
+    let d = temp_cfg();
+    let connected = Info {
+        connected: true,
+        ..Info::default()
+    };
+    let (out, actions) = run(
+        &mut s,
+        &connected,
+        &d,
+        &[
+            "getpos_exact",
+            "lookat 1 2 3",
+            "give smoke",
+            "setvelocity 0 0 250",
+            "reset_round",
+            "reset_position",
+            "give smoke;quit",
+            "lookat 1 2",
+        ],
+    );
+    assert_eq!(errors(&out), 2, "{out:?}");
+    assert_eq!(actions.len(), 6);
+}
+
+#[test]
+fn lineup_scenario_is_a_valid_training_session() {
+    let data = ps_sim::GameData::load(&ps_sim_core::config::find_data_dir()).unwrap();
+    let rec: ps_lineup::export::LineupRecord = serde_json::from_str(LINEUP).unwrap();
+    let sc = crate::lineup::scenario(&rec, &data).unwrap();
+    assert_eq!(sc.map, "de_foundry");
+    assert_eq!(sc.player.loadout.weapons, ["smoke"]);
+    assert!(sc.opponents.is_empty());
+    assert_eq!(sc.player.feet, rec.spec.feet.to_array());
+}

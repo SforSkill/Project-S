@@ -7,4 +7,4 @@ forbid = ["sqlx*", "postgres*", "diesel*", "axum*", "prometheus-client"]
 internal = ["ps-sim-core", "ps-physics", "ps-movement", "ps-transport", "ps-weapons", "ps-rules", "ps-sim", "ps-sim-net"]
 
 [rules."ps-client"]
-internal = ["ps-netclient", "ps-server", "ps-engine-character", "ps-sim-core", "ps-physics", "ps-movement", "ps-transport", "ps-weapons", "ps-hitreg", "ps-rules", "ps-sim", "ps-sim-net"]
+internal = ["ps-netclient", "ps-server", "ps-engine-character", "ps-sim-core", "ps-physics", "ps-movement", "ps-transport", "ps-weapons", "ps-hitreg", "ps-rules", "ps-sim", "ps-sim-net", "ps-lineup"]
