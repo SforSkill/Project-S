@@ -28,6 +28,10 @@ Ouverte depuis le menu et en jeu avec la touche **Console** (réglable dans Para
 | `disconnect` | | quitte la partie en cours | Client |
 | `connect` | `<hôte[:port]>` | rejoint un serveur (adresse normalisée comme dans le menu) | Client |
 | `retry` (`reconnect`) | | dernier serveur | Client |
+| `replay_play` (`playdemo`) | `<fichier.psrp> [tick]` | regarde un replay dans le jeu (serveur local en mode relecture, client spectateur) | Client |
+| `replay_retry` | `<fichier.psrp> <tick> <emplacement> [recorded\|reactive]` | reprend le joueur `emplacement` au `tick` : état natif restauré, les autres rejouent l'enregistrement (`recorded`) ou deviennent des bots (`reactive`) | Client |
+| `replay_takeover` (`takeover`) | `<emplacement> [recorded\|reactive]` | pendant une relecture : prend la main sur ce joueur au tick regardé | Client |
+| `scenario` | `<fichier.json>` | joue un scénario d'entraînement (Scenario Generator de Project-s-analytics, Académie du site) | Client |
 | `maps` | | liste les cartes : nom, modes, joueurs, bots, description, miniature | Client |
 | `version` | | version du client | Client |
 | `status` | | connexion, ping, tick, images/s | Client |
@@ -62,3 +66,8 @@ Dossier `cfg/` de la configuration du joueur (à côté de `settings.toml`). Nom
 ## Audio
 
 Trois volumes : général, jeu, interface. Gain = (volume)² pour chacun (courbe perceptuelle, le fichier stocke le curseur). Jeu : tirs, couteau, pas, atterrissage, grenades, rechargement, bombe. Interface : `Click`, `Beep`, retours touché, tête et mort.
+
+## Replays et entraînement
+
+Les fichiers sont pris tels quels, sinon dans `<config>/replays/` (replays) ou `<config>/scenarios/` (scénarios). Une session d'entraînement démarre un serveur local sans Core et sans bots de remplissage. Elle enregistre son propre replay dans `<config>/replays/practice/`, avec une origine (`retry`, `scenario`, `branch`). L'ingestion refuse ces replays : l'entraînement n'entre jamais dans les statistiques de compétition. Une reprise restaure l'état complet de la simulation au tick choisi (positions, vitesses, armes, chargeurs, grenades, temps du round, économie), pas une image. On ne prétend pas reproduire les réactions humaines : en `reactive`, les adversaires sont des bots. À la fin d'un scénario, le résultat est écrit dans `<replay>.attempt.json`.
+

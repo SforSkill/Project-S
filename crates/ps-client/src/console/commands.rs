@@ -194,6 +194,36 @@ fn crosshair_float(
     float_var(name, &[], help, range, get, set)
 }
 
+/// A replay or scenario file: as given, or in `<config>/<folder>/`.
+fn practice_file(c: &Ctx, name: &str, folder: &str) -> Result<std::path::PathBuf, String> {
+    let direct = std::path::PathBuf::from(name);
+    if direct.is_file() {
+        return Ok(direct);
+    }
+    let base = c
+        .cfg_dir
+        .parent()
+        .map(|p| p.join(folder))
+        .unwrap_or_default();
+    let in_folder = base.join(name);
+    if in_folder.is_file() {
+        return Ok(in_folder);
+    }
+    Err(format!(
+        "fichier introuvable : {name} (ni dans {})",
+        base.display()
+    ))
+}
+
+fn opponents_arg(v: Option<&str>) -> Result<String, String> {
+    match v.unwrap_or("recorded") {
+        o @ ("recorded" | "reactive") => Ok(o.to_string()),
+        o => Err(format!(
+            "adversaires : recorded ou reactive attendu, pas « {o} »"
+        )),
+    }
+}
+
 pub fn builtin() -> Vec<Command> {
     use Permission::*;
     vec![
@@ -306,6 +336,104 @@ pub fn builtin() -> Vec<Command> {
             |c, a| {
                 c.actions.push(Action::Host(a[0].text().to_string()));
                 Ok(String::new())
+            },
+        ),
+        // Practice sessions on the local server (replays, scenarios).
+        action(
+            "replay_play",
+            &["playdemo"],
+            "regarde un replay dans le jeu : replay_play fichier.psrp [tick]",
+            Client,
+            vec![
+                spec("fichier", ArgKind::Word, false),
+                spec(
+                    "tick",
+                    ArgKind::Int {
+                        min: 0,
+                        max: u32::MAX as i64,
+                    },
+                    true,
+                ),
+            ],
+            |c, a| {
+                let replay = practice_file(c, a[0].text(), "replays")?;
+                let tick = a.get(1).map_or(0, |v| v.int() as u32);
+                c.actions
+                    .push(Action::Practice(ps_server::SessionLaunch::Playback {
+                        replay: replay.clone(),
+                        tick,
+                    }));
+                Ok(format!("relecture de {} (tick {tick})", replay.display()))
+            },
+        ),
+        action(
+            "replay_retry",
+            &[],
+            "reprend un joueur d'un replay : replay_retry fichier.psrp tick emplacement [recorded|reactive]",
+            Client,
+            vec![
+                spec("fichier", ArgKind::Word, false),
+                spec(
+                    "tick",
+                    ArgKind::Int {
+                        min: 0,
+                        max: u32::MAX as i64,
+                    },
+                    false,
+                ),
+                spec("emplacement", ArgKind::Int { min: 0, max: 31 }, false),
+                spec("adversaires", ArgKind::Word, true),
+            ],
+            |c, a| {
+                let replay = practice_file(c, a[0].text(), "replays")?;
+                let opponents = opponents_arg(a.get(3).map(|v| v.text()))?;
+                let (tick, slot) = (a[1].int() as u32, a[2].int() as u8);
+                c.actions
+                    .push(Action::Practice(ps_server::SessionLaunch::Retry {
+                        replay,
+                        tick,
+                        slot,
+                        opponents: opponents.clone(),
+                    }));
+                Ok(format!(
+                    "reprise : tick {tick}, emplacement {slot}, adversaires {opponents}"
+                ))
+            },
+        ),
+        action(
+            "replay_takeover",
+            &["takeover"],
+            "pendant une relecture : prend la main sur un joueur au tick regardé",
+            Client,
+            vec![
+                spec("emplacement", ArgKind::Int { min: 0, max: 31 }, false),
+                spec("adversaires", ArgKind::Word, true),
+            ],
+            |c, a| {
+                if !c.info.connected {
+                    return Err("pas de relecture en cours".into());
+                }
+                let reactive = opponents_arg(a.get(1).map(|v| v.text()))? == "reactive";
+                c.actions.push(Action::Takeover {
+                    slot: a[0].int() as u8,
+                    reactive,
+                });
+                Ok(String::new())
+            },
+        ),
+        action(
+            "scenario",
+            &[],
+            "joue un scénario d'entraînement (JSON du Scenario Generator)",
+            Client,
+            vec![spec("fichier", ArgKind::Word, false)],
+            |c, a| {
+                let file = practice_file(c, a[0].text(), "scenarios")?;
+                c.actions
+                    .push(Action::Practice(ps_server::SessionLaunch::Scenario {
+                        file: file.clone(),
+                    }));
+                Ok(format!("scénario {}", file.display()))
             },
         ),
         // Training (lineups): checked here, applied by the server.

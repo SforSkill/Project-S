@@ -2343,6 +2343,7 @@ dependencies = [
  "cfg-if",
  "cpufeatures",
  "curve25519-dalek-derive",
+ "digest",
  "fiat-crypto",
  "rustc_version",
  "subtle",
@@ -2480,6 +2481,28 @@ checksum = "0656a7530b9e2841ee7a5f983965bdd9840c32f4012f759cfd44b912cced6b34"
 dependencies = [
  "bytemuck",
  "emath",
+]
+
+[[package]]
+name = "ed25519"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "29fcf32e6c73d1079f83ab4d782de2d81620346a5f38c6237a86a22f8368980a"
+dependencies = [
+ "signature",
+]
+
+[[package]]
+name = "ed25519-dalek"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
+dependencies = [
+ "curve25519-dalek",
+ "ed25519",
+ "sha2",
+ "subtle",
+ "zeroize",
 ]
 
 [[package]]
@@ -3048,6 +3071,12 @@ name = "hermit-abi"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e17592d60ebacc7d5e169f4663c5f84f9161cc90328abcfe8456f41e4dfcb284"
+
+[[package]]
+name = "hex"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hexasphere"
@@ -4555,6 +4584,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ps-core-protocol"
+version = "0.1.1"
+source = "git+https://github.com/SforSkill/Project-s-protocol?tag=v0.1.1#a0d708bb79a6f7a272ceb2b0cb7aec61e53a3c8e"
+dependencies = [
+ "ps-types",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
 name = "ps-engine-character"
 version = "0.2.0"
 source = "git+https://github.com/SforSkill/Project-s-engine?tag=v0.2.0#8ce21f6057a64971b33db0f026e0950680fc869d"
@@ -4566,7 +4606,7 @@ dependencies = [
 [[package]]
 name = "ps-hitreg"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "glam",
  "ps-sim-core",
@@ -4577,7 +4617,7 @@ dependencies = [
 [[package]]
 name = "ps-movement"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "glam",
  "ps-physics",
@@ -4605,7 +4645,7 @@ dependencies = [
 [[package]]
 name = "ps-physics"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "glam",
  "ps-sim-core",
@@ -4616,15 +4656,17 @@ dependencies = [
 [[package]]
 name = "ps-replay"
 version = "0.1.1"
-source = "git+https://github.com/SforSkill/Project-s-protocol?tag=v0.1.1#a0d708bb79a6f7a272ceb2b0cb7aec61e53a3c8e"
+source = "git+https://github.com/SforSkill/Project-s-protocol?rev=89a699127d4575d47f189985bf2daf682c260543#89a699127d4575d47f189985bf2daf682c260543"
 dependencies = [
+ "miniz_oxide 0.8.9",
+ "sha2",
  "thiserror 2.0.21",
 ]
 
 [[package]]
 name = "ps-rules"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "ps-sim-core",
  "serde",
@@ -4633,11 +4675,14 @@ dependencies = [
 
 [[package]]
 name = "ps-server"
-version = "0.2.1"
-source = "git+https://github.com/SforSkill/Project-s-server?rev=db7a772e630a1c64cbe94cdb8e954cc989089f31#db7a772e630a1c64cbe94cdb8e954cc989089f31"
+version = "0.3.0"
+source = "git+https://github.com/SforSkill/Project-s-server?rev=20a9334281c8486df7a4068bc55e54e4fbcf4edf#20a9334281c8486df7a4068bc55e54e4fbcf4edf"
 dependencies = [
+ "ed25519-dalek",
  "getrandom",
  "glam",
+ "hex",
+ "ps-core-protocol",
  "ps-hitreg",
  "ps-physics",
  "ps-rules",
@@ -4645,17 +4690,20 @@ dependencies = [
  "ps-sim-core",
  "ps-sim-net",
  "ps-transport",
+ "ps-types",
  "ps-visibility",
  "ps-weapons",
  "serde",
+ "serde_json",
  "toml",
  "tracing",
+ "uuid",
 ]
 
 [[package]]
 name = "ps-sim"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "glam",
  "ps-hitreg",
@@ -4672,7 +4720,7 @@ dependencies = [
 [[package]]
 name = "ps-sim-core"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "glam",
  "ps-types",
@@ -4685,7 +4733,7 @@ dependencies = [
 [[package]]
 name = "ps-sim-net"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "glam",
  "postcard",
@@ -4724,8 +4772,8 @@ dependencies = [
 
 [[package]]
 name = "ps-visibility"
-version = "0.2.1"
-source = "git+https://github.com/SforSkill/Project-s-server?rev=db7a772e630a1c64cbe94cdb8e954cc989089f31#db7a772e630a1c64cbe94cdb8e954cc989089f31"
+version = "0.3.0"
+source = "git+https://github.com/SforSkill/Project-s-server?rev=20a9334281c8486df7a4068bc55e54e4fbcf4edf#20a9334281c8486df7a4068bc55e54e4fbcf4edf"
 dependencies = [
  "glam",
  "ps-physics",
@@ -4735,7 +4783,7 @@ dependencies = [
 [[package]]
 name = "ps-weapons"
 version = "0.5.0"
-source = "git+https://github.com/SforSkill/Project-s-simulation?tag=v0.5.0#99a679597ef6989b0efde98437d36e251a4163ee"
+source = "git+https://github.com/SforSkill/Project-s-simulation?rev=56d68c908a8c222cf2af455b8b2f64436819a1cd#56d68c908a8c222cf2af455b8b2f64436819a1cd"
 dependencies = [
  "glam",
  "ps-sim-core",
@@ -5126,6 +5174,12 @@ name = "shlex"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f8fadd59c855ef2080decdef8ff161eb6661b86933c9d82e5ba29dc602a55aba"
+
+[[package]]
+name = "signature"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
 
 [[package]]
 name = "simd-adler32"

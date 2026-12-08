@@ -243,7 +243,23 @@ fn run_line(
                     s.client.send_reliable(ClientMsg::Training(line));
                 }
             }
+            Action::Practice(launch) => {
+                net.practice(launch, settings, data.0.clone(), now);
+                enter_practice(con, net, screen);
+            }
+            Action::Takeover { slot, reactive } => {
+                net.takeover(slot, reactive, settings, data.0.clone(), now);
+                enter_practice(con, net, screen);
+            }
         }
+    }
+}
+
+fn enter_practice(con: &mut Console, net: &Net, screen: &mut Screen) {
+    if net.session.is_some() {
+        *screen = Screen::Game;
+    } else if let Some(e) = &net.error {
+        con.push(LineKind::Error, e.clone());
     }
 }
 
