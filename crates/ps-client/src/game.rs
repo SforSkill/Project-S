@@ -1004,12 +1004,20 @@ pub fn events(
     mut scene: ResMut<Scene>,
     mut feed: ResMut<CharacterFeed>,
     sounds: Option<Res<Sounds>>,
+    mut lineup: ResMut<crate::lineup::LineupState>,
 ) {
     let now = clock.now();
     feed.eye = hud.eye * SCALE;
     let Some(s) = &mut net.session else { return };
     let evs = s.client.take_events();
     forward_character_events(&evs, &mut feed);
+    for e in &evs {
+        if let GameEvent::GrenadeDetonated { kind, pos, .. } = e
+            && let Some(msg) = lineup.detonated(*kind, *pos)
+        {
+            hud.notice(msg, now);
+        }
+    }
     if let Some(p) = s.client.placement.take() {
         s.timeline.reset_view(p.view);
     }

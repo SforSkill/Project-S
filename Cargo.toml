@@ -14,17 +14,20 @@ repository = "https://github.com/SforSkill/Project-s"
 ps-netclient = { path = "crates/ps-netclient" }
 
 ps-transport = { git = "https://github.com/SforSkill/Project-s-netcode", tag = "v0.1.0" }
-ps-sim-core = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
-ps-physics = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
-ps-movement = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
-ps-weapons = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
-ps-hitreg = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
-ps-rules = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
-ps-sim = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
-ps-sim-net = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "56d68c908a8c222cf2af455b8b2f64436819a1cd" }
+ps-sim-core = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+ps-physics = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+ps-movement = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+ps-weapons = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+ps-hitreg = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+ps-rules = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+ps-sim = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+ps-sim-net = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
+# Lineup engine: records, console commands and the video plan come from the
+# same code as the server, the site (WebAssembly) and the render tools.
+ps-lineup = { git = "https://github.com/SforSkill/Project-s-simulation", rev = "81721f89d61756bd2a1c0179381e89cb1a8172d8" }
 ps-engine-character = { git = "https://github.com/SforSkill/Project-s-engine", tag = "v0.2.0" }
 # Embedded local server: never the `admin` feature (HTTP API, Prometheus) in the client.
-ps-server = { git = "https://github.com/SforSkill/Project-s-server", rev = "20a9334281c8486df7a4068bc55e54e4fbcf4edf", default-features = false }
+ps-server = { git = "https://github.com/SforSkill/Project-s-server", rev = "587c661edae52095c9466be1ec8cb3c9719f4f7e", default-features = false }
 
 # glam 0.33 is the version re-exported by bevy_math 0.20: the shared simulation and
 # the client use the very same vector types.

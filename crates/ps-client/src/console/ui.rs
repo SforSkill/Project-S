@@ -1,7 +1,7 @@
 //! egui layer of the console: toggle key, output, input line with history and
 //! completion, and the application of the actions commands ask for.
 
-use super::{Action, Console, Ctx, Info, LineKind};
+use super::{Action, Console, Ctx, Info, LineKind, LineupCmd};
 use crate::bindings::{self, Rebind};
 use crate::game::{Hud, Screen};
 use crate::net::{Clock, GameDataRes, Net};
@@ -50,6 +50,7 @@ pub fn draw(
     rebind: Res<Rebind>,
     mut exit: MessageWriter<AppExit>,
     infos: Res<crate::dressing::MapInfos>,
+    mut lineup: ResMut<crate::lineup::LineupState>,
 ) -> Result {
     let ctx = contexts.ctx_mut()?.clone();
     if con.maps.is_empty() {
@@ -184,6 +185,7 @@ pub fn draw(
             &clock,
             &hud,
             &mut exit,
+            &mut lineup,
             &line,
         );
     }
@@ -200,6 +202,7 @@ fn run_line(
     clock: &Clock,
     hud: &Hud,
     exit: &mut MessageWriter<AppExit>,
+    lineup: &mut crate::lineup::LineupState,
     line: &str,
 ) {
     let line = line.trim();
@@ -251,6 +254,99 @@ fn run_line(
                 net.takeover(slot, reactive, settings, data.0.clone(), now);
                 enter_practice(con, net, screen);
             }
+            Action::Lineup(cmd) => {
+                lineup_action(con, settings, net, screen, data, now, lineup, cmd)
+            }
+        }
+    }
+}
+
+fn send_training(net: &mut Net, lines: &[String]) -> bool {
+    let Some(s) = &mut net.session else {
+        return false;
+    };
+    for l in lines {
+        s.client.send_reliable(ClientMsg::Training(l.clone()));
+    }
+    true
+}
+
+/// `lineup_*`: placement through the server's training commands; outside a
+/// session, `lineup_load` starts the lineup's own training session.
+#[allow(clippy::too_many_arguments)]
+fn lineup_action(
+    con: &mut Console,
+    settings: &mut Settings,
+    net: &mut Net,
+    screen: &mut Screen,
+    data: &GameDataRes,
+    now: f64,
+    lineup: &mut crate::lineup::LineupState,
+    cmd: LineupCmd,
+) {
+    use crate::lineup::placement_lines;
+    match cmd {
+        LineupCmd::Load(rec) => {
+            let rec = *rec;
+            if net.session.is_some() {
+                send_training(net, &placement_lines(&rec));
+            } else {
+                let dir = crate::lineup::lineups_dir();
+                match crate::lineup::write_scenario(&rec, &data.0, &dir) {
+                    Ok(file) => {
+                        net.practice(
+                            ps_server::SessionLaunch::Scenario { file },
+                            settings,
+                            data.0.clone(),
+                            now,
+                        );
+                        enter_practice(con, net, screen);
+                    }
+                    Err(e) => con.push(LineKind::Error, e),
+                }
+            }
+            lineup.record = Some(rec);
+        }
+        LineupCmd::Preview(on) => {
+            lineup.preview = on.unwrap_or(!lineup.preview);
+            if lineup.record.is_none() {
+                con.push(LineKind::Error, "aucun lineup chargé (lineup_load)");
+            }
+        }
+        LineupCmd::Test | LineupCmd::Reset => {
+            let Some(rec) = &lineup.record else {
+                con.push(LineKind::Error, "aucun lineup chargé (lineup_load)");
+                return;
+            };
+            let mut lines = vec!["reset_round".to_string()];
+            lines.extend(placement_lines(rec));
+            let expected = (rec.spec.kind, rec.end);
+            if send_training(net, &lines) {
+                if matches!(cmd, LineupCmd::Test) {
+                    lineup.test = Some(expected);
+                    con.push(
+                        LineKind::Info,
+                        "lance la grenade : le prochain impact est comparé au point prévu",
+                    );
+                }
+            } else {
+                con.push(LineKind::Error, "pas de session d'entraînement");
+            }
+        }
+        LineupCmd::Capture(name) => {
+            lineup.captures += 1;
+            let stem = name.unwrap_or_else(|| {
+                format!(
+                    "lineup-{}-{}",
+                    lineup.record.as_ref().map_or("libre", |r| r.id.as_str()),
+                    lineup.captures
+                )
+            });
+            let path = crate::settings::config_dir()
+                .join("captures")
+                .join(format!("{stem}.png"));
+            con.push(LineKind::Info, format!("capture : {}", path.display()));
+            lineup.capture = Some(path);
         }
     }
 }

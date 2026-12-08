@@ -2,7 +2,7 @@
 //! [`Settings`] through small accessors; nothing here reaches the simulation
 //! (training commands are only parsed, then sent to the server).
 
-use super::{Action, ArgKind, ArgSpec, Body, Command, Ctx, Permission, Persist, Value};
+use super::{Action, ArgKind, ArgSpec, Body, Command, Ctx, LineupCmd, Permission, Persist, Value};
 use crate::settings::Settings;
 
 fn spec(name: &'static str, kind: ArgKind, optional: bool) -> ArgSpec {
@@ -452,6 +452,119 @@ pub fn builtin() -> Vec<Command> {
         training(
             "getpos",
             "affiche les commandes qui reproduisent le placement actuel",
+        ),
+        training(
+            "getpos_exact",
+            "position exacte : pieds, collision, caméra, avec les bits des flottants",
+        ),
+        training("getang", "affiche la commande setang de la visée actuelle"),
+        training(
+            "lookat",
+            "vise un point depuis l'œil : lookat x y z (session d'entraînement)",
+        ),
+        training(
+            "getlookat",
+            "affiche le point visé (premier impact du rayon)",
+        ),
+        training(
+            "getstate",
+            "santé, armure, arme, grenades, vitesse, posture, au sol",
+        ),
+        training(
+            "setvelocity",
+            "vitesse du joueur : setvelocity x y z (session d'entraînement)",
+        ),
+        training(
+            "give",
+            "donne une arme du catalogue : give smoke (session d'entraînement)",
+        ),
+        training(
+            "reset_round",
+            "retire grenades, fumées et feux ; soigne et recharge",
+        ),
+        training("reset_position", "revient au dernier placement demandé"),
+        // Lineups: files from the website or `ps-lineup search --records`.
+        action(
+            "lineup_load",
+            &[],
+            "charge un lineup (identifiant ou fichier du dossier lineups) et place le joueur",
+            Client,
+            vec![spec("lineup", ArgKind::Word, false)],
+            |c, a| {
+                let dir = c
+                    .cfg_dir
+                    .parent()
+                    .map(|p| p.join("lineups"))
+                    .unwrap_or_default();
+                let rec = crate::lineup::read_record(a[0].text(), &dir)?;
+                let msg = format!(
+                    "lineup {} ({}, {})",
+                    rec.id,
+                    rec.deps.map,
+                    crate::lineup::grenade_name(rec.spec.kind)
+                );
+                c.actions
+                    .push(Action::Lineup(LineupCmd::Load(Box::new(rec))));
+                Ok(msg)
+            },
+        ),
+        action(
+            "lineup_preview",
+            &[],
+            "affiche la trajectoire du lineup chargé : lineup_preview [0|1]",
+            Client,
+            vec![spec("état", ArgKind::Word, true)],
+            |c, a| {
+                let on = match a.first().map(|v| v.text()) {
+                    None => None,
+                    Some("1" | "on") => Some(true),
+                    Some("0" | "off") => Some(false),
+                    Some(o) => return Err(format!("0 ou 1 attendu, pas « {o} »")),
+                };
+                c.actions.push(Action::Lineup(LineupCmd::Preview(on)));
+                Ok(String::new())
+            },
+        ),
+        action(
+            "lineup_test",
+            &[],
+            "remet le round à zéro, place le joueur, donne la grenade et juge le prochain lancer",
+            Permission::Training,
+            vec![],
+            |c, _| {
+                c.actions.push(Action::Lineup(LineupCmd::Test));
+                Ok(String::new())
+            },
+        ),
+        action(
+            "lineup_reset",
+            &[],
+            "revient au placement du lineup, round remis à zéro",
+            Permission::Training,
+            vec![],
+            |c, _| {
+                c.actions.push(Action::Lineup(LineupCmd::Reset));
+                Ok(String::new())
+            },
+        ),
+        action(
+            "lineup_capture",
+            &[],
+            "capture d'écran du lineup dans le dossier captures : lineup_capture [nom]",
+            Client,
+            vec![spec("nom", ArgKind::Word, true)],
+            |c, a| {
+                let name = a.first().map(|v| v.text().to_string());
+                if let Some(n) = &name
+                    && !n
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                {
+                    return Err("nom : lettres, chiffres, - et _ seulement".into());
+                }
+                c.actions.push(Action::Lineup(LineupCmd::Capture(name)));
+                Ok(String::new())
+            },
         ),
         // Files.
         action(
