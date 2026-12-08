@@ -13,6 +13,9 @@ Binaire `Project-S` (Bevy 0.20 + egui). Il ne contient aucune règle de jeu : il
 | `--character-demo` | scène de test des personnages « peinture liquide » ([personnages](#personnages)) |
 | `--capture-map <carte> …` | charge une carte sans serveur, photographie des points de vue, quitte ([capture de carte](#capture-de-carte)) |
 | `--autotest …` | partie locale scriptée avec captures et rapport JSON ([autotest](#autotest)) |
+| `--play-replay <fichier> [--tick N]` | regarde un replay dans le jeu ([console](console.md#replays-et-entraînement)) |
+| `--retry-replay <fichier> --tick N --slot S [--opponents recorded\|reactive]` | reprend un joueur d'un replay au tick N |
+| `--play-scenario <fichier>` | joue un scénario d'entraînement (lancé par l'Académie du site) |
 
 ## Ordre d'une image (`main.rs`)
 

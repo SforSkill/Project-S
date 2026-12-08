@@ -85,6 +85,13 @@ fn main() -> AppExit {
         menu.address = addr.clone();
         menu.tab = ui::MenuTab::Join;
     }
+    let pending = match net::PendingPractice::from_args(&args) {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("{e}");
+            return AppExit::error();
+        }
+    };
     let autotest = autotest::AutoTest::from_args(&args);
     let mapshot = capture::MapShot::from_args(&args);
     let content_dir = ps_server::find_data_dir(explicit.as_deref()).unwrap_or_default();
@@ -110,6 +117,9 @@ fn main() -> AppExit {
     }
     if let Some(m) = mapshot {
         app.insert_resource(m);
+    }
+    if let Some(p) = pending {
+        app.insert_resource(p);
     }
     // GLB props of the dressing are read from the content folder (`content://`).
     app.register_asset_source(
@@ -144,7 +154,10 @@ fn main() -> AppExit {
         Startup,
         (game::setup_cameras, audio::setup, textures::setup),
     )
-    .add_systems(PostStartup, game::setup_viewmodel)
+    .add_systems(
+        PostStartup,
+        (game::setup_viewmodel, net::start_pending_practice),
+    )
     .add_systems(PreUpdate, (net::receive, keyboard_layout::update))
     .add_systems(
         Update,

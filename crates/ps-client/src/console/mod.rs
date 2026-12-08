@@ -194,7 +194,7 @@ pub struct Line {
 }
 
 /// What a command asks the application to do (needs the network, the window...).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Action {
     Clear,
     Quit,
@@ -205,6 +205,14 @@ pub enum Action {
     Host(String),
     /// Training console line, sent as `ClientMsg::Training`.
     Training(String),
+    /// Starts a practice session on the local server (replay playback,
+    /// Replay & Retry, scenario).
+    Practice(ps_server::SessionLaunch),
+    /// During a playback: take `slot` over at the tick being watched.
+    Takeover {
+        slot: u8,
+        reactive: bool,
+    },
 }
 
 /// Read-only snapshot of the session, filled by the UI layer.

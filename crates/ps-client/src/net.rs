@@ -38,6 +38,8 @@ pub struct Session {
 pub struct Net {
     pub session: Option<Session>,
     pub error: Option<String>,
+    /// The practice session the local server runs, if any.
+    pub practice: Option<ps_server::SessionLaunch>,
 }
 
 #[derive(Debug, Clone)]
@@ -128,6 +130,74 @@ impl Net {
         }
     }
 
+    /// Starts a practice session (playback, Replay & Retry, scenario) on a
+    /// local server and joins it. Never a match: the server records it with
+    /// its origin and no identity.
+    pub fn practice(
+        &mut self,
+        launch: ps_server::SessionLaunch,
+        settings: &Settings,
+        data: Arc<GameData>,
+        now: f64,
+    ) {
+        self.disconnect(now);
+        let cfg = ServerConfig {
+            listen_host: true,
+            bots: 0,
+            fill_with_bots: false,
+            replay_dir: Some(
+                crate::settings::config_dir()
+                    .join("replays")
+                    .join("practice"),
+            ),
+            session: Some(launch.clone()),
+            ..ServerConfig::default()
+        };
+        match spawn_local(cfg, data.clone()) {
+            Ok(h) => {
+                let addr = h.addr.to_string();
+                self.connect(&addr, settings, data, now);
+                if let Some(s) = &mut self.session {
+                    s.local = Some(h);
+                }
+                self.practice = Some(launch);
+            }
+            Err(e) => self.error = Some(format!("session d'entraînement : {e}")),
+        }
+    }
+
+    /// During a playback: restarts the local server on the same replay as a
+    /// Replay & Retry at the tick being watched, `slot` given to this client.
+    pub fn takeover(
+        &mut self,
+        slot: u8,
+        reactive: bool,
+        settings: &Settings,
+        data: Arc<GameData>,
+        now: f64,
+    ) {
+        let Some(ps_server::SessionLaunch::Playback { replay, .. }) = self.practice.clone() else {
+            self.error = Some("replay_takeover : aucune relecture en cours".into());
+            return;
+        };
+        let Some(tick) = self
+            .session
+            .as_ref()
+            .and_then(|s| s.client.latest())
+            .map(|s| s.tick)
+        else {
+            self.error = Some("replay_takeover : pas encore d'image du serveur".into());
+            return;
+        };
+        let launch = ps_server::SessionLaunch::Retry {
+            replay,
+            tick,
+            slot,
+            opponents: if reactive { "reactive" } else { "recorded" }.into(),
+        };
+        self.practice(launch, settings, data, now);
+    }
+
     pub fn disconnect(&mut self, now: f64) {
         if let Some(mut s) = self.session.take() {
             for p in s.client.leave(now) {
@@ -137,6 +207,7 @@ impl Net {
                 h.shutdown();
             }
         }
+        self.practice = None;
     }
 }
 
@@ -273,5 +344,128 @@ mod address_tests {
         ] {
             assert!(n(bad).is_err(), "{bad:?}");
         }
+    }
+}
+
+/// A practice session asked on the command line (`--play-replay`,
+/// `--retry-replay`, `--play-scenario`): the website prints these commands.
+#[derive(Resource, Debug, Clone, PartialEq)]
+pub struct PendingPractice(pub ps_server::SessionLaunch);
+
+impl PendingPractice {
+    pub fn from_args(args: &[String]) -> Result<Option<PendingPractice>, String> {
+        let get = |k: &str| {
+            args.iter()
+                .position(|a| a == k)
+                .and_then(|i| args.get(i + 1))
+                .cloned()
+        };
+        let num = |k: &str| -> Result<Option<u32>, String> {
+            get(k)
+                .map(|v| {
+                    v.parse::<u32>()
+                        .map_err(|_| format!("{k} : entier attendu, pas « {v} »"))
+                })
+                .transpose()
+        };
+        if let Some(file) = get("--play-scenario") {
+            return Ok(Some(PendingPractice(ps_server::SessionLaunch::Scenario {
+                file: file.into(),
+            })));
+        }
+        if let Some(replay) = get("--retry-replay") {
+            let tick = num("--tick")?.ok_or("--retry-replay : --tick N attendu")?;
+            let slot = num("--slot")?.ok_or("--retry-replay : --slot S attendu")?;
+            let opponents = get("--opponents").unwrap_or_else(|| "recorded".into());
+            if !matches!(opponents.as_str(), "recorded" | "reactive") {
+                return Err("--opponents : recorded ou reactive".into());
+            }
+            return Ok(Some(PendingPractice(ps_server::SessionLaunch::Retry {
+                replay: replay.into(),
+                tick,
+                slot: u8::try_from(slot)
+                    .ok()
+                    .filter(|s| *s <= 31)
+                    .ok_or("--slot : 0 à 31")?,
+                opponents,
+            })));
+        }
+        if let Some(replay) = get("--play-replay") {
+            return Ok(Some(PendingPractice(ps_server::SessionLaunch::Playback {
+                replay: replay.into(),
+                tick: num("--tick")?.unwrap_or(0),
+            })));
+        }
+        Ok(None)
+    }
+}
+
+/// Starts the session asked on the command line, once.
+pub fn start_pending_practice(
+    mut commands: Commands,
+    pending: Option<Res<PendingPractice>>,
+    mut net: ResMut<Net>,
+    clock: Res<Clock>,
+    data: Res<GameDataRes>,
+    settings: Res<Settings>,
+    mut screen: ResMut<crate::game::Screen>,
+) {
+    let Some(p) = pending else { return };
+    net.practice(p.0.clone(), &settings, data.0.clone(), clock.now());
+    if net.session.is_some() {
+        *screen = crate::game::Screen::Game;
+    }
+    commands.remove_resource::<PendingPractice>();
+}
+
+#[cfg(test)]
+mod practice_tests {
+    use super::*;
+
+    fn args(s: &str) -> Vec<String> {
+        s.split_whitespace().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn command_line_practice_sessions() {
+        assert_eq!(PendingPractice::from_args(&args("ps")).unwrap(), None);
+        assert_eq!(
+            PendingPractice::from_args(&args(
+                "ps --retry-replay m.psrp --tick 900 --slot 3 --opponents reactive"
+            ))
+            .unwrap()
+            .unwrap()
+            .0,
+            ps_server::SessionLaunch::Retry {
+                replay: "m.psrp".into(),
+                tick: 900,
+                slot: 3,
+                opponents: "reactive".into()
+            }
+        );
+        assert!(PendingPractice::from_args(&args("ps --retry-replay m.psrp --slot 3")).is_err());
+        assert!(
+            PendingPractice::from_args(&args("ps --retry-replay m.psrp --tick 1 --slot 99"))
+                .is_err()
+        );
+        assert_eq!(
+            PendingPractice::from_args(&args("ps --play-replay m.psrp"))
+                .unwrap()
+                .unwrap()
+                .0,
+            ps_server::SessionLaunch::Playback {
+                replay: "m.psrp".into(),
+                tick: 0
+            }
+        );
+        assert_eq!(
+            PendingPractice::from_args(&args("ps --play-scenario s.json"))
+                .unwrap()
+                .unwrap()
+                .0,
+            ps_server::SessionLaunch::Scenario {
+                file: "s.json".into()
+            }
+        );
     }
 }
