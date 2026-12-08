@@ -77,6 +77,8 @@ pub struct ClientConfig {
     /// Command buffer the client aims for on the server, ticks.
     pub target_cmd_buffer: f32,
     pub reconnect_token: Option<u64>,
+    /// Core connection ticket (JSON), sent once after the first `Welcome`.
+    pub ticket: Option<String>,
 }
 
 impl Default for ClientConfig {
@@ -88,6 +90,7 @@ impl Default for ClientConfig {
             min_interp_ticks: 2.0,
             target_cmd_buffer: 2.0,
             reconnect_token: None,
+            ticket: None,
         }
     }
 }
@@ -155,6 +158,7 @@ pub struct NetClient {
     pub data: Arc<GameData>,
     endpoint: ClientEndpoint,
     join_sent: bool,
+    ticket_sent: bool,
     pub welcome: Option<Welcome>,
     pub level: Option<Arc<Level>>,
     rate: f64,
@@ -207,6 +211,7 @@ impl NetClient {
             data,
             endpoint: ClientEndpoint::new(now),
             join_sent: false,
+            ticket_sent: false,
             welcome: None,
             level: None,
             rate: 128.0,
@@ -359,6 +364,13 @@ impl NetClient {
                 self.predicting = false;
                 self.welcome = Some(*w);
                 self.world_changed = true;
+                // The server keeps the verified account across map changes.
+                if !self.ticket_sent
+                    && let Some(t) = self.cfg.ticket.clone()
+                {
+                    self.ticket_sent = true;
+                    self.send(Channel::Reliable, &ClientMsg::Authenticate(t));
+                }
                 let _ = now;
             }
             ServerMsg::Events(evs) => {
