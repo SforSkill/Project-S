@@ -56,6 +56,7 @@ fn client_config(s: &Settings) -> ClientConfig {
         name: s.name.clone(),
         variant: Variant::parse(&s.net_variant).unwrap_or_default(),
         extrapolation_horizon: s.extrapolation_ms.clamp(0.0, 60.0) / 1000.0,
+        ticket: crate::ticket::load(),
         ..ClientConfig::default()
     }
 }
