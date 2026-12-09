@@ -27,6 +27,12 @@ pub struct AutoTest {
     max_remote: usize,
     events: u64,
     done: bool,
+    /// When the client entered the match: the timed shots count from there, so
+    /// a slow load (software renderer) does not photograph the loading screen.
+    in_game_at: Option<f64>,
+    /// Quit requested (success?, when): the app stays up until the requested
+    /// screenshots are on disk, or `SHOT_GRACE` seconds have passed.
+    exit_pending: Option<(bool, f64)>,
     /// `--scenario ragdoll`: kill one bot and film its fall.
     ragdoll: Option<RagdollRun>,
 }
@@ -54,6 +60,9 @@ const RAG_SHOTS: [(f64, &str); 4] = [
     (1.5, "ragdoll-3-chute.png"),
     (4.0, "ragdoll-4-au-sol.png"),
 ];
+
+/// Seconds the app waits for pending screenshots before quitting anyway.
+const SHOT_GRACE: f64 = 15.0;
 
 const SHOTS: [(f64, &str); 3] = [
     (5.0, "autotest-1-jeu.png"),
@@ -97,6 +106,8 @@ impl AutoTest {
             max_remote: 0,
             events: 0,
             done: false,
+            in_game_at: None,
+            exit_pending: None,
             ragdoll: (get("--scenario").as_deref() == Some("ragdoll")).then(RagdollRun::default),
         })
     }
@@ -117,10 +128,24 @@ pub fn run(
     bodies: Query<(&GlbChar, &Transform)>,
 ) {
     let Some(mut at) = at else { return };
+    let now = clock.now();
+    if let Some((ok, since)) = at.exit_pending {
+        // Screenshots are read back asynchronously: quitting in the frame that
+        // requested them loses them ("Unknown window for screenshot").
+        let saved = pending_shots(&at).iter().all(|p| p.is_file());
+        if saved || now - since > SHOT_GRACE {
+            at.exit_pending = None;
+            exit.write(if ok {
+                AppExit::Success
+            } else {
+                AppExit::error()
+            });
+        }
+        return;
+    }
     if at.done {
         return;
     }
-    let now = clock.now();
     let Some(start) = at.started else {
         let _ = std::fs::create_dir_all(&at.out);
         match at.connect.clone() {
@@ -230,11 +255,7 @@ pub fn run(
             let ok = finished;
             write_report(&at, Some(&s.client), if ok { "ok" } else { "bot non tué" });
             net.disconnect(now);
-            exit.write(if ok {
-                AppExit::Success
-            } else {
-                AppExit::error()
-            });
+            at.exit_pending = Some((ok, now));
         }
         return;
     }
@@ -266,24 +287,44 @@ pub fn run(
     settings.net_graph = t > 8.0;
     hud.scoreboard = t > 13.0;
     hud.inspector = t > 13.0;
-    if at.shots_taken < SHOTS.len() && t >= SHOTS[at.shots_taken].0 {
+    if s.client.in_game() && at.in_game_at.is_none() {
+        at.in_game_at = Some(now);
+    }
+    let played = at.in_game_at.map_or(0.0, |g| now - g);
+    if at.in_game_at.is_some() && at.shots_taken < SHOTS.len() && played >= SHOTS[at.shots_taken].0
+    {
         let path = at.out.join(SHOTS[at.shots_taken].1);
         commands
             .spawn(Screenshot::primary_window())
             .observe(save_to_disk(path));
         at.shots_taken += 1;
     }
-    if t >= at.seconds {
+    // Once in game, the run also lasts until its timed shots are taken (a slow
+    // load would otherwise skip the last ones), within `SHOT_GRACE` more seconds.
+    let shots_due = at.in_game_at.is_some() && at.shots_taken < SHOTS.len();
+    if t >= at.seconds && (!shots_due || t >= at.seconds + SHOTS[SHOTS.len() - 1].0 + SHOT_GRACE) {
         at.done = true;
         let ok = s.client.in_game();
         write_report(&at, Some(&s.client), if ok { "ok" } else { "pas en jeu" });
         net.disconnect(now);
-        exit.write(if ok {
-            AppExit::Success
-        } else {
-            AppExit::error()
-        });
+        at.exit_pending = Some((ok, now));
     }
+}
+
+/// Files of the screenshots requested so far (timed and ragdoll ones).
+fn pending_shots(at: &AutoTest) -> Vec<PathBuf> {
+    let mut files: Vec<PathBuf> = SHOTS
+        .iter()
+        .take(at.shots_taken)
+        .map(|s| at.out.join(s.1))
+        .collect();
+    if let Some(r) = &at.ragdoll {
+        if r.alive_shot {
+            files.push(at.out.join("ragdoll-0-vivant.png"));
+        }
+        files.extend(RAG_SHOTS.iter().take(r.shots).map(|s| at.out.join(s.1)));
+    }
+    files
 }
 
 fn write_report(at: &AutoTest, c: Option<&ps_netclient::NetClient>, status: &str) {
@@ -329,6 +370,9 @@ fn write_report(at: &AutoTest, c: Option<&ps_netclient::NetClient>, status: &str
             "decode_errors": st.decode_errors,
             "shots_inspected": c.map(|c| c.shots.len()).unwrap_or(0),
         },
+        // Timed shots count from the start of the match (tools/media/capture.py
+        // of the website reads this to pick its image).
+        "shots_from": "in_game",
         "screenshots": SHOTS.iter().take(at.shots_taken).map(|s| s.1).collect::<Vec<_>>(),
         "ragdoll": at.ragdoll.as_ref().map(|r| serde_json::json!({
             "target": r.target,
