@@ -15,6 +15,20 @@ Séparation en dépôts : ce dépôt ne garde que le client. Comportement de jeu
 ### Retiré
 - `engine-*`, `game-rules`, `game-sim`, `game-server`, `configs/`, `maps/`, `tools/mapgen`, `deploy/` (dans leurs dépôts respectifs) ; `tools/netlab` et ses résultats (Project-s-lab) ; documentation transversale (Project-s-docs).
 
+## [0.1.0-alpha.11](https://github.com/SforSkill/Project-S/compare/v0.1.0-alpha.10...v0.1.0-alpha.11) (2026-12-09)
+
+
+### Features
+
+* **lineups:** console lineup commands, projet-s:// links and lineup videos ([#43](https://github.com/SforSkill/Project-S/issues/43)) ([8ad1268](https://github.com/SforSkill/Project-S/commit/8ad12682329bcf513c389fe0e6d2f8f99836dbf0))
+* **net:** transmettre le ticket de connexion signé par le Core ([#40](https://github.com/SforSkill/Project-S/issues/40)) ([ddfadd2](https://github.com/SforSkill/Project-S/commit/ddfadd2ca5c417ea10d17fbc5204169ed9ce252f))
+* **practice:** replay, Replay & Retry et scénarios depuis le jeu ([#41](https://github.com/SforSkill/Project-S/issues/41)) ([2037fc3](https://github.com/SforSkill/Project-S/commit/2037fc3f158fbfacf4fdd94a8c65a02fadaa2f74))
+
+
+### Bug Fixes
+
+* **autotest:** time screenshots from entering the game (X-P0-02) ([#44](https://github.com/SforSkill/Project-S/issues/44)) ([7a33882](https://github.com/SforSkill/Project-S/commit/7a338827f030eae9d4a68b9b2a244c8a5407c002))
+
 ## [0.1.0-alpha.10](https://github.com/SforSkill/Project-S/compare/v0.1.0-alpha.9...v0.1.0-alpha.10) (2026-12-05)
 
 
