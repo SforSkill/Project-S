@@ -4574,7 +4574,7 @@ dependencies = [
  "ps-sim",
  "ps-sim-core",
  "ps-sim-net",
- "ps-transport",
+ "ps-transport 0.1.1",
  "ps-weapons",
  "ron",
  "serde",
@@ -4652,7 +4652,7 @@ dependencies = [
  "ps-sim",
  "ps-sim-core",
  "ps-sim-net",
- "ps-transport",
+ "ps-transport 0.1.1",
  "ps-weapons",
  "tracing",
 ]
@@ -4704,7 +4704,7 @@ dependencies = [
  "ps-sim",
  "ps-sim-core",
  "ps-sim-net",
- "ps-transport",
+ "ps-transport 0.1.0",
  "ps-types",
  "ps-visibility",
  "ps-weapons",
@@ -4757,7 +4757,7 @@ dependencies = [
  "ps-rules",
  "ps-sim",
  "ps-sim-core",
- "ps-transport",
+ "ps-transport 0.1.0",
  "ps-weapons",
  "serde",
 ]
@@ -4766,6 +4766,19 @@ dependencies = [
 name = "ps-transport"
 version = "0.1.0"
 source = "git+https://github.com/SforSkill/Project-s-netcode?tag=v0.1.0#c6d71015e0a5187bf4cd4d702d0aad5ffab2ba29"
+dependencies = [
+ "chacha20poly1305",
+ "getrandom",
+ "hkdf",
+ "sha2",
+ "thiserror 2.0.21",
+ "x25519-dalek",
+]
+
+[[package]]
+name = "ps-transport"
+version = "0.1.1"
+source = "git+https://github.com/SforSkill/Project-s-netcode?tag=v0.1.1#b0f2d909a28abe558520e7091c3479de64a0f57f"
 dependencies = [
  "chacha20poly1305",
  "getrandom",
